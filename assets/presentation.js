@@ -719,7 +719,7 @@
     const sharesPoints = (series) => series.some((a, k) => series.some((b, j) => j > k && a.values.some((v, i) => v !== null && v !== undefined && v === b.values[i])));
     const sharedNote = (series) => (sharesPoints(series) ? '<div class="dk-footnote">Where lines meet on the same value they are drawn side by side, so every shooter stays visible.</div>' : '');
 
-    function lineChart({ series, xLabels, yMax, yTicks, yFmt, yTitle, highlights = [], notes = [], height = 620 }) {
+    function lineChart({ series, xLabels, xs = null, yMin = 0, yMax, yTicks, yFmt, yTitle, highlights = [], notes = [], height = 620 }) {
         const w = 1728, h = height;
         const compact = height < 460;   // short charts: tighter top/bottom margins
         // Top labels ("Toughest / squad 56%"): ones closer than LABEL_W apart stack upwards, so they never overlap.
@@ -732,8 +732,9 @@
         const L = 130, R = 90, T = topNotes ? (compact ? 78 : 92) + maxLevel * LEVEL_H : (compact ? 50 : 70), B = xLabels.length > 10 ? (compact ? 100 : 120) : (compact ? 66 : 90);
         const pw = w - L - R, ph = h - T - B;
         const n = xLabels.length;
-        const xAt = (i) => L + (n === 1 ? pw / 2 : (pw * i) / (n - 1));
-        const yAt = (v) => T + ph - (ph * v) / yMax;
+        // xs: fixed x positions (svg units), e.g. to sit under a table's columns.
+        const xAt = (i) => (xs ? xs[i] : L + (n === 1 ? pw / 2 : (pw * i) / (n - 1)));
+        const yAt = (v) => T + ph - (ph * (v - yMin)) / (yMax - yMin);
         const rotate = n > 10;
         let g = '';
         highlights.forEach(hl => {
@@ -927,27 +928,50 @@
             m.shooters.map(s => `${s.name}: ${s.hits}/${s.shot} (${fmtPct(s.rate)})${s.unshot ? `, ${s.unshot} not shot` : ''}${s.gun ? `, gun ${s.gun}` : ''}${s.cartridges ? `, cartridges ${s.cartridges}` : ''}`).join('\n')
             + `\nSquad: ${m.squad.hits}/${m.squad.shot} (${fmtPct(m.squad.rate)}).`);
 
-        // 4. Milestones (only the counts shorter than the full card)
+        // 4. Milestones (only the counts shorter than the full card): the table, then each shooter's
+        // hit rate at every milestone and the full card as a line chart below it.
         if (m.milestones.length) {
             const mcols = `1.3fr ${m.milestones.map(() => '1fr').join(' ')} 1fr`;
-            const callouts = m.milestones.map(ms => `After ${ms.k} clays: ${esc(joinNames(ms.leaders.map(s => s.name)))} led on ${fmtPct(ms.rows[ms.leaders[0].k].rate)}.`);
-            const finalGap = m.ranked.length > 1 ? `Final margin: ${esc(m.ranked[0].name)} ${fmtPct(m.ranked[0].rate)} vs ${esc(m.ranked[1].name)} ${fmtPct(m.ranked[1].rate)} (${podiumGap(m).text}).` : '';
+            const full = m.shooters[0] ? m.shooters[0].scheduled : '';
+            const msSeries = m.shooters.map(s => ({ colour: s.colour, marker: s.marker, values: [...m.milestones.map(ms => ms.rows[s.k].rate), s.rate] }));
+            const msVals = msSeries.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
+            // Zoom the y axis to the scores (10% steps), so close races don't look flat.
+            const yLo = msVals.length ? Math.max(0, Math.floor((Math.min(...msVals) - 0.05) * 10) / 10) : 0;
+            const yHi = msVals.length ? Math.min(1, Math.ceil((Math.max(...msVals) + 0.05) * 10) / 10) : 1;
+            const yStep = yHi - yLo > 0.5 ? 0.2 : 0.1;
+            const msTicks = []; for (let v = yLo; v <= yHi + 1e-9; v += yStep) msTicks.push(Math.round(v * 100) / 100);
+            // Chart points sit under the table's columns: the grid is 1.3fr + one 1fr per column with 2px
+            // gaps across the same 1728px width as the chart.
+            const nCols = m.milestones.length + 1, colW = (1728 - 2 * nCols) / (1.3 + nCols), firstW = 1.3 * colW;
+            const msXs = Array.from({ length: nCols }, (_, i) => firstW + 2 + i * (colW + 2) + colW / 2);
+            const nSh = m.shooters.length, keyRows = Math.ceil(nSh / 6);
+            // About 920px below the top padding: heading + subtitle, roast, table, keys; the chart takes the
+            // rest (at least 260px: big squads let fitSlides shrink the table instead).
+            const msChartH = Math.max(260, Math.min(480, 920 - 120 - 80 - 50 - nSh * 48 - keyRows * 44 - 30));
             add('dk-alt', `
                 <h2 class="dk-h">Milestones</h2>
-                <div class="dk-sub">The running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays of the card</div>
+                <div class="dk-sub">The running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays of the card · ★ = leader at that point (by hit rate)</div>
                 ${slideRoast(say('milestones', () => milestoneRoast(m)))}
-                <div class="dk-grid${tight}" style="grid-template-columns:${mcols}">
+                <div class="dk-grid dk-tight" style="grid-template-columns:${mcols}">
                     <div class="dk-hd">Shooter</div>
-                    ${m.milestones.map(ms => `<div class="dk-hd dk-c dk-stack"><span>After ${ms.k}</span><span class="dk-dim">clays</span></div>`).join('')}
-                    <div class="dk-hd dk-c dk-stack"><span>Full card</span><span class="dk-dim">${m.shooters[0] ? m.shooters[0].scheduled : ''} clays</span></div>
+                    ${m.milestones.map(ms => `<div class="dk-hd dk-c">After ${ms.k}</div>`).join('')}
+                    <div class="dk-hd dk-c">Full card (${full})</div>
                     ${m.shooters.map(s => `<div class="dk-strong">${who(s)}</div>${m.milestones.map(ms => {
                         const row = ms.rows[s.k]; const lead = ms.leaders.includes(s);
                         return `<div class="dk-c ${lead ? 'dk-lead' : ''}">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`;
                     }).join('')}<div class="dk-c">${s.hits}/${s.shot} · ${fmtPct(s.rate)}</div>`).join('')}
                 </div>
-                ${tight ? '' : `<div class="dk-callouts">${callouts.map(c => `<div>${c}</div>`).join('')}${finalGap ? `<div>${finalGap}</div>` : ''}</div>`}
-                <div class="dk-note">★ = leader at that point (by hit rate).</div>`,
-                m.milestones.map(ms => `After ${ms.k} clays: ` + m.shooters.map(s => `${s.name} ${ms.rows[s.k].hits}/${ms.rows[s.k].shot}`).join(', ')).join('\n'));
+                <div class="dk-chart dk-ms-chart">${lineChart({
+                    series: msSeries,
+                    xLabels: [...m.milestones.map(ms => `After ${ms.k}`), `Full card (${full})`],
+                    xs: msXs,
+                    yMin: yLo, yMax: yHi, yTicks: msTicks, yFmt: v => `${Math.round(v * 100)}%`, yTitle: 'Hit rate',
+                    height: msChartH
+                })}</div>
+                <div class="dk-keys">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}</div>`,
+                m.milestones.map(ms => `After ${ms.k} clays: ` + m.shooters.map(s => `${s.name} ${ms.rows[s.k].hits}/${ms.rows[s.k].shot} (${fmtPct(ms.rows[s.k].rate)})`).join(', ')).join('\n')
+                + `\nFull card: ` + m.shooters.map(s => `${s.name} ${s.hits}/${s.shot} (${fmtPct(s.rate)})`).join(', ')
+                + '\nChart: each shooter\'s hit rate at every milestone and at the end of the card.');
         }
 
         // 5. Stand by stand: shooters down the side, stands along the top (paged when there are many),
@@ -1365,6 +1389,7 @@
         .dk-chip { display: inline-block; width: 24px; height: 24px; border-radius: 50%; margin-right: 12px; flex: 0 0 auto; border: 2px solid #ffffff; }
         .dk-note { margin-top: 14px; font-size: 22px; color: #7b8794; }
         .dk-footnote { position: absolute; left: 96px; right: 96px; bottom: 80px; font-size: 22px; color: #7b8794; }
+        .dk-ms-chart { margin-top: 10px; }
         .dk-callouts { margin-top: 22px; display: grid; gap: 4px; font-size: 22px; color: #7b8794; }
         .dk-cell { border-radius: 8px; font-weight: 700; }
         .dk-grid .dk-cell { margin: 3px; }
