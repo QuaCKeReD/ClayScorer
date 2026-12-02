@@ -719,7 +719,7 @@
     const sharesPoints = (series) => series.some((a, k) => series.some((b, j) => j > k && a.values.some((v, i) => v !== null && v !== undefined && v === b.values[i])));
     const sharedNote = (series) => (sharesPoints(series) ? '<div class="dk-footnote">Where lines meet on the same value they are drawn side by side, so every shooter stays visible.</div>' : '');
 
-    function lineChart({ series, xLabels, xs = null, yMin = 0, yMax, yTicks, yFmt, yTitle, highlights = [], notes = [], height = 620 }) {
+    function lineChart({ series, xLabels, xs = null, left = 130, right = 90, yMin = 0, yMax, yTicks, yFmt, yTitle, highlights = [], notes = [], height = 620 }) {
         const w = 1728, h = height;
         const compact = height < 460;   // short charts: tighter top/bottom margins
         // Top labels ("Toughest / squad 56%"): ones closer than LABEL_W apart stack upwards, so they never overlap.
@@ -729,7 +729,7 @@
         tops.forEach((nt, k) => { nt.level = 0; for (let j = 0; j < k; j++) if (Math.abs(xAt0(tops[j].i) - xAt0(nt.i)) < LABEL_W && tops[j].level >= nt.level) nt.level = tops[j].level + 1; });
         const maxLevel = tops.length ? Math.max(...tops.map(nt => nt.level)) : 0;
         const topNotes = tops.length > 0;
-        const L = 130, R = 90, T = topNotes ? (compact ? 78 : 92) + maxLevel * LEVEL_H : (compact ? 50 : 70), B = xLabels.length > 10 ? (compact ? 100 : 120) : (compact ? 66 : 90);
+        const L = left, R = right, T = topNotes ? (compact ? 78 : 92) + maxLevel * LEVEL_H : (compact ? 50 : 70), B = xLabels.length > 10 ? (compact ? 100 : 120) : (compact ? 66 : 90);
         const pw = w - L - R, ph = h - T - B;
         const n = xLabels.length;
         // xs: fixed x positions (svg units), e.g. to sit under a table's columns.
@@ -750,7 +750,7 @@
                 ? `<text transform="translate(${xAt(i)},${T + ph + 30}) rotate(-35)" text-anchor="end" font-size="24" fill="#475569">${esc(lab)}</text>`
                 : `<text x="${xAt(i)}" y="${T + ph + 40}" text-anchor="middle" font-size="24" fill="#475569">${esc(lab)}</text>`;
         });
-        g += `<text transform="translate(34,${T + ph / 2}) rotate(-90)" text-anchor="middle" font-size="24" fill="#475569">${esc(yTitle)}</text>`;
+        g += `<text transform="translate(${Math.max(34, L - 96)},${T + ph / 2}) rotate(-90)" text-anchor="middle" font-size="24" fill="#475569">${esc(yTitle)}</text>`;
         // Series on the same value at the same point are spread a few pixels apart (in series
         // order), so lines that run together show as parallel lines and every marker stays visible.
         const DODGE = 12;
@@ -964,7 +964,7 @@
                 <div class="dk-chart dk-ms-chart">${lineChart({
                     series: msSeries,
                     xLabels: [...m.milestones.map(ms => `After ${ms.k}`), `Full card (${full})`],
-                    xs: msXs,
+                    xs: msXs, left: firstW, right: 0,   // y axis at the right edge of the Shooter column
                     yMin: yLo, yMax: yHi, yTicks: msTicks, yFmt: v => `${Math.round(v * 100)}%`, yTitle: 'Hit rate',
                     height: msChartH
                 })}</div>
