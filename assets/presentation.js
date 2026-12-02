@@ -944,10 +944,10 @@
             // gaps across the same 1728px width as the chart.
             const nCols = m.milestones.length + 1, colW = (1728 - 2 * nCols) / (1.3 + nCols), firstW = 1.3 * colW;
             const msXs = Array.from({ length: nCols }, (_, i) => firstW + 2 + i * (colW + 2) + colW / 2);
-            const nSh = m.shooters.length, keyRows = Math.ceil(nSh / 6);
+            const nSh = m.shooters.length, keyRows = Math.ceil(nSh / Math.max(1, Math.floor((1728 - firstW) / 230)));   // the key sits under the plot only
             // About 920px below the top padding: heading + subtitle, roast, table, keys; the chart takes the
-            // rest (at least 260px: big squads let fitSlides shrink the table instead).
-            const msChartH = Math.max(260, Math.min(480, 920 - 120 - 80 - 50 - nSh * 48 - keyRows * 44 - 30));
+            // rest (at least 220px: big squads let fitSlides shrink the table instead).
+            const msChartH = Math.max(220, Math.min(480, 920 - 120 - 80 - 50 - nSh * 48 - keyRows * 44 - 30));
             add('dk-alt', `
                 <h2 class="dk-h">Milestones</h2>
                 <div class="dk-sub">The running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays of the card · ★ = leader at that point (by hit rate)</div>
@@ -968,7 +968,7 @@
                     yMin: yLo, yMax: yHi, yTicks: msTicks, yFmt: v => `${Math.round(v * 100)}%`, yTitle: 'Hit rate',
                     height: msChartH
                 })}</div>
-                <div class="dk-keys">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}</div>`,
+                <div class="dk-keys" style="margin-left:${firstW.toFixed(1)}px">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}</div>`,
                 m.milestones.map(ms => `After ${ms.k} clays: ` + m.shooters.map(s => `${s.name} ${ms.rows[s.k].hits}/${ms.rows[s.k].shot} (${fmtPct(ms.rows[s.k].rate)})`).join(', ')).join('\n')
                 + `\nFull card: ` + m.shooters.map(s => `${s.name} ${s.hits}/${s.shot} (${fmtPct(s.rate)})`).join(', ')
                 + '\nChart: each shooter\'s hit rate at every milestone and at the end of the card.');
