@@ -349,11 +349,13 @@ See [example-outputs.pdf](example-outputs.pdf) for full examples of every discip
 
 | Slide | What it shows |
 |---|---|
-| Cover | The title, a one-line gag, and a line about the weather if any was recorded |
+| Cover | The title, a one-line gag, a line about the weather if any was recorded, and every shooter's score (with CPSA number and class if filled in) plus the squad total |
 | The squad | Each shooter's clays, gun and cartridges (if filled in) and a roast line, plus squad totals. If the gun and cartridge details are long, or there are more than six shooters, they move to their own **The kit** slide straight after. Roasts can mention the recorded weather (rain, wind, gusts, cold, heat) or a shooter's best and worst clay type |
-| Podium | Top three by hit rate |
+| Final standings | Four headline tiles (high gun, squad average, clays that went home unharmed, and either how many shooters were beaten by someone in a lower class or the winning margin), then the full ranking with score, gap to the leader and a bar. When classes are filled in, the top shooter in each class is shown underneath |
 | Milestones | Hits after the first 6 / 8 / 10 / 12 clays of **every** stand, and who led at each point. Only on stands longer than that, so usually English Sporting only |
-| Stand by stand | Every shooter's hits and % per stand, plus the squad, colour-banded: green 80%+, blue 60–79%, amber 40–59%, red-orange under 40%. The % is always shown, so you don't need to rely on colour |
+| Stand by stand | Shooters down the side and stands along the top: every shooter's hits and % per stand, with their total and a squad row, colour-banded: green 80%+, blue 60–79%, amber 40–59%, red-orange under 40%. The % is always shown, so you don't need to rely on colour |
+| Squad hit rate per stand | The same hits as a heat map (darker = more clays broken) with the squad % for each stand, a column chart of the squad's hit rate per stand (best stand gold, worst pink), and three callouts: the toughest stand, the easiest stand and the stand where the squad was closest together |
+| Shooter profiles | A card per shooter with a column for each stand's hit rate (gold = clean stand, light = 50% or better, dark = under 50%) against a dashed squad-average line, plus their longest run of hits, clean stands and hits in the first and second half of the card. Six shooters per slide |
 | Hit rate per stand | Line chart per shooter, with the disaster stand shaded. Where shooters share a value, their lines are drawn side by side so none is hidden |
 | Running total | Cumulative hits, with lead changes marked. Shared values are drawn side by side, as above |
 | Barrel by barrel | 1st and 2nd barrel hit rates, **doubles** (both hit) and **blanks** (both missed). Pairs only: Sporting pairs, Sportrap/Compak on-report and sim pairs, Skeet doubles. Singles and the +1 clay aren't counted, and the slide is left out if there are no pairs |
@@ -361,7 +363,7 @@ See [example-outputs.pdf](example-outputs.pdf) for full examples of every discip
 | Streaks and slumps | Longest run of hits and of misses, in card order across stands, with where each started and ended |
 | Stand stories | Best stand, worst stand, and the biggest gap between two shooters on one stand |
 | Awards | Comic awards for the bests and the worsts, each with the stat behind it, including a specialist on the most common clay type and a **Nemesis** for someone's worst type |
-| Score check | Totals counted three ways to show they agree, and any clays not shot yet |
+| Score check | Every mark on every stand (`/` hit, `O` miss, `·` not shot), each stand's total with a tick when it matches its marks, and each shooter's final total. A footnote confirms the totals agree three ways and lists any clays not shot yet. Big squads or long rounds continue over more than one slide |
 | Final scores | Ranking and a closing gag |
 
 - **Each shooter keeps one colour and marker shape** on every slide. Names always stay on one line next to their colour dot.

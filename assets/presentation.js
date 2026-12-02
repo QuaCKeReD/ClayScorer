@@ -106,7 +106,7 @@
             const cumulative = perStand.map(p => (cum += p.hits));
             const standPcts = perStand.map(p => pct(p.hits, p.shot));
             return {
-                k, id: sh.id, name: sh.name, cpsa: sh.cpsa, gun: sh.gun, cartridges: sh.cartridges,
+                k, id: sh.id, name: sh.name, cpsa: sh.cpsa, cls: sh.cls || '', gun: sh.gun, cartridges: sh.cartridges,
                 colour: COLOURS[k % COLOURS.length], marker: MARKERS[k % MARKERS.length],
                 seq, perStand, standPcts, hits, shot, misses: shot - hits, rate: pct(hits, shot),
                 unshot: Math.max(0, scheduled - shot - (data.optionLabel && !sh.option ? 1 : 0)),
@@ -196,6 +196,7 @@
         return list.filter(s => valueOf(s) === top);
     }
 
+    const shortPos = (m, e) => (e ? `${m.stands[e.si].id}.${e.clay === 'OPT' ? 'opt' : e.clay}` : '');
     const posText = (m, e) => (e ? (e.clay === 'OPT' ? `${m.standName(e.si)} option` : `${m.standName(e.si)} clay ${e.clay}`) : '');
 
     // ---------------------------------------------------------------- picking lines
@@ -831,6 +832,36 @@
     const band = (p) => (p === null ? 'bnone' : p >= 0.8 ? 'b80' : p >= 0.6 ? 'b60' : p >= 0.4 ? 'b40' : 'b0');
     const chip = (s) => `<span class="dk-chip" style="background:${s.colour}"></span>`;
     const who = (s) => `${chip(s)}${esc(s.name)}`;
+    // "#19 · Class B" style line from a shooter's CPSA number and class.
+    const idLine = (s) => [s.cpsa && `#${s.cpsa}`, s.cls && (/^(b\/?o|birds)/i.test(s.cls) ? s.cls : `Class ${s.cls}`)].filter(Boolean).join(' · ');
+    // Stands a shooter shot completely and hit every clay on.
+    const cleanStands = (m, s) => m.stands.map((_, si) => si).filter(si => { const p = s.perStand[si]; return p.targets > 0 && p.shot === p.targets && p.hits === p.targets; });
+    // Hits in the first and second half of the shooter's card (card order, shot clays only).
+    const halves = (s) => { const mid = Math.ceil(s.seq.length / 2); return [s.seq.slice(0, mid), s.seq.slice(mid)].map(x => x.filter(e => e.hit).length); };
+    // Gold heat scale for stand cells: darker = more broken. Text flips to light on the dark steps.
+    const HEAT = ['#f3ede4', '#e2d6c2', '#cdbb9c', '#b39d76', '#957d55', '#77603b', '#5c4626'];
+    const heatIdx = (p) => Math.round(p * (HEAT.length - 1));
+    const heat = (p) => (p === null ? 'transparent' : HEAT[heatIdx(p)]);
+    const heatInk = (p) => (p !== null && heatIdx(p) >= 4 ? '#fff7ed' : '#2a1d12');
+
+    // Column chart: one bar per value (0–1), optional value labels on top and a dashed average line.
+    function columnChart({ values, labels, fills, w, h, avg = null, valueLabels = false, labelSize = 24, gapRatio = 0.22 }) {
+        const T = valueLabels ? 44 : 8, B = labelSize + 18;
+        const ph = h - T - B, n = values.length;
+        const slot = w / Math.max(1, n), bw = slot * (1 - gapRatio);
+        let g = `<line x1="0" x2="${w}" y1="${T + ph}" y2="${T + ph}" stroke="#7c5a43" stroke-width="3"/>`;
+        values.forEach((v, i) => {
+            const x = i * slot + (slot - bw) / 2;
+            if (v !== null && v !== undefined) {
+                const bh = Math.max(v > 0 ? 4 : 0, ph * v);
+                g += `<rect x="${x.toFixed(1)}" y="${(T + ph - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${fills[i]}" rx="3"/>`;
+                if (valueLabels) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(T + ph - bh - 12).toFixed(1)}" text-anchor="middle" font-size="${labelSize}" font-weight="700" fill="#f5ede6">${esc(fmtPct(v))}</text>`;
+            }
+            g += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ph + labelSize + 8}" text-anchor="middle" font-size="${labelSize}" fill="#d6c7b8">${esc(labels[i])}</text>`;
+        });
+        if (avg !== null) g += `<line x1="0" x2="${w}" y1="${(T + ph - ph * avg).toFixed(1)}" y2="${(T + ph - ph * avg).toFixed(1)}" stroke="#fdba74" stroke-width="3" stroke-dasharray="10 8"/>`;
+        return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" font-family="DM Sans, system-ui, sans-serif">${g}</svg>`;
+    }
 
     function buildSlides(m, title) {
         const slides = [];
@@ -854,7 +885,15 @@
             <div class="dk-kicker">${esc(D.discipline.code)} · ${meta}</div>
             <h1 class="dk-title">${esc(title)}</h1>
             <div class="dk-gag">${esc([say('cover', () => coverGag(m)), say('weather', () => weatherGag(m))].filter(Boolean).join(' '))}</div>
-            ${D.weather ? `<div class="dk-weather">Conditions: ${esc(D.weather)}</div>` : ''}`,
+            ${D.weather ? `<div class="dk-weather">Conditions: ${esc(D.weather)}</div>` : ''}
+            <div class="dk-cover-squad${m.shooters.length > 6 ? ' dk-cover-tight' : ''}" style="grid-template-columns:repeat(${Math.min(6, Math.max(3, m.shooters.length))}, 1fr)">
+                ${m.shooters.map(s => `<div class="dk-cover-shooter">
+                    <div class="dk-cover-name">${esc(s.name)}</div>
+                    ${idLine(s) ? `<div class="dk-dim">${esc(idLine(s))}</div>` : ''}
+                    <div class="dk-cover-score"><span>${s.hits}</span><span class="dk-dim">/${s.shot} · ${fmtPct(s.rate)}</span></div>
+                </div>`).join('')}
+            </div>
+            <div class="dk-cover-total">Squad: <strong>${m.squad.hits}/${m.squad.shot}</strong> · ${fmtPct(m.squad.rate)} · ${plural(m.squad.misses, 'clay')} went home unharmed</div>`,
             `Squad: ${m.shooters.length} shooters, ${m.squad.shot} clays shot, ${m.squad.hits} hits (${fmtPct(m.squad.rate)}), ${m.squad.misses} misses.${D.weather ? `\nWeather: ${D.weather}` : ''}`);
 
         // 2. Squad
@@ -894,24 +933,55 @@
                 kit.map(s => `${s.name}: ${[s.gun && `gun ${s.gun}`, s.cartridges && `cartridges ${s.cartridges}`].filter(Boolean).join(', ')}`).join('\n'));
         }
 
-        // 3. Podium
-        const podiumOrder = [m.ranked[1], m.ranked[0], m.ranked[2]].filter(Boolean);
-        const heights = { 0: 520, 1: 400, 2: 300 };
-        add('', `
-            <h2 class="dk-h">Podium</h2>
-            <div class="dk-sub">Ranked by hit rate</div>
-            <div class="dk-podium">
-                ${podiumOrder.map(s => {
-                    const r = m.ranked.indexOf(s);
-                    return `<div class="dk-step">
-                        <div class="dk-step-name">${who(s)}</div>
-                        <div class="dk-step-stat">${s.hits}/${s.shot} · <strong>${fmtPct(s.rate)}</strong></div>
-                        <div class="dk-step-block" style="height:${heights[r]}px;border-color:${s.colour}"><span>${r + 1}</span></div>
-                    </div>`;
-                }).join('')}
-            </div>
-            ${m.ranked.length > 3 ? `<div class="dk-rest">${m.ranked.slice(3).map((s, i) => `${i + 4}. ${who(s)} ${s.hits}/${s.shot} · ${fmtPct(s.rate)}`).join('<span class="dk-dim"> | </span>')}</div>` : ''}`,
-            m.ranked.map((s, i) => `${i + 1}. ${s.name} ${s.hits}/${s.shot} = ${fmtPct(s.rate)}`).join('\n'));
+        // 3. Final standings
+        {
+            const R = m.ranked, L = R[0];
+            const sameShot = m.shooters.every(s => s.shot === L.shot);
+            const scoreOf = (s) => (sameShot ? `${s.hits}` : fmtPct(s.rate));
+            const classLabel = (c) => (/^(b\/?o|birds)/i.test(c) ? 'Birds only (B/O)' : `Class ${c}`);
+            const CLASS_RANK = { AAA: 0, AA: 1, A: 2, B: 3, C: 4 };
+            const rankOf = (s) => CLASS_RANK[String(s.cls || '').toUpperCase()];
+            // Higher-class shooters finishing below someone from a lower class.
+            const upset = R.filter((s, i) => rankOf(s) !== undefined && R.slice(0, i).some(o => rankOf(o) !== undefined && rankOf(o) > rankOf(s) && o.rate > s.rate));
+            const gap = podiumGap(m);
+            const avgHits = m.shooters.length ? m.squad.hits / m.shooters.length : 0;
+            const tile = (label, big, sub, cls = '') => `<div class="dk-tile ${cls}"><div class="dk-tile-label">${label}</div><div class="dk-tile-big">${big}</div><div class="dk-tile-sub">${sub}</div></div>`;
+            const fourth = upset.length
+                ? tile(`Beaten by a lower class`, upset.length, esc(joinNames(upset.map(s => s.name))))
+                : gap ? tile('Winning margin', esc(gap.targets !== null ? gap.targets : `${gap.pct}`), esc(gap.targets !== null ? `targets · ${L.name} over ${R[1].name}` : `percentage points · ${L.name} over ${R[1].name}`))
+                    : tile('Hit rate', fmtPct(L.rate), esc(L.name));
+            const classes = [...new Set(m.shooters.map(s => s.cls).filter(Boolean))]
+                .sort((x, y) => (CLASS_RANK[x.toUpperCase()] ?? 9) - (CLASS_RANK[y.toUpperCase()] ?? 9) || x.localeCompare(y));
+            const big = R.length > 6;
+            add('', `
+                <h2 class="dk-h">Final standings</h2>
+                <div class="dk-tiles">
+                    ${tile('High gun', scoreOf(L), esc([L.name, L.cls && classLabel(L.cls)].filter(Boolean).join(' · ')), 'dk-tile-gold')}
+                    ${tile('Squad average', sameShot ? avgHits.toFixed(1) : fmtPct(m.squad.rate), sameShot ? `out of ${L.shot}` : 'hit rate')}
+                    ${tile('Clays survived', m.squad.misses, 'went home unharmed')}
+                    ${fourth}
+                </div>
+                <div class="dk-standings${big ? ' dk-standings-tight' : ''}">
+                    <div class="dk-hd">#</div><div class="dk-hd">Shooter</div><div class="dk-hd dk-c">${sameShot ? 'Score' : 'Rate'}</div><div class="dk-hd">Gap</div><div class="dk-hd">Out of ${sameShot ? L.shot : '100%'}</div>
+                    ${R.map((s, i) => {
+                        const g = i ? scoreGap(L.hits, L.shot, s.hits, s.shot) : null;
+                        const lead = i === 0 ? ' dk-st-lead' : '';
+                        const sub = [idLine(s), `${s.hits}/${s.shot} · ${fmtPct(s.rate)}`, s.unshot ? `${s.unshot} not shot` : ''].filter(Boolean).join(' · ');
+                        return `<div class="dk-st-rank${lead}">${i + 1}</div>
+                            <div class="dk-st-who${lead}"><div class="dk-strong dk-line">${who(s)}</div>${big ? '' : `<div class="dk-dim">${esc(sub)}</div>`}</div>
+                            <div class="dk-st-score${lead}">${scoreOf(s)}</div>
+                            <div class="dk-st-gap${lead}">${g ? `−${g.targets !== null ? g.targets : `${g.pct} pts`}` : '—'}</div>
+                            <div class="dk-st-bar${lead}"><div class="dk-bar"><span style="width:${Math.round((s.rate || 0) * 100)}%"></span></div></div>`;
+                    }).join('')}
+                </div>
+                ${classes.length && !big ? `<div class="dk-hd dk-classes-h">Class winners (in this squad)</div><div class="dk-classes">${classes.map(c => {
+                    const top = leadersBy(m.shooters.filter(s => s.cls === c), s => s.rate);
+                    return `<div class="dk-class"><div class="dk-dim">${esc(classLabel(c))}</div><div class="dk-strong">${esc(joinNames(top.map(s => s.name)))} · ${scoreOf(top[0])}</div></div>`;
+                }).join('')}</div>` : ''}`,
+                R.map((s, i) => `${i + 1}. ${s.name}${s.cls ? ` (${classLabel(s.cls)})` : ''} ${s.hits}/${s.shot} = ${fmtPct(s.rate)}`).join('\n')
+                + `\nSquad average ${sameShot ? `${avgHits.toFixed(1)} out of ${L.shot}` : fmtPct(m.squad.rate)}; ${m.squad.misses} clays missed.`
+                + (upset.length ? `\nBeaten by a lower class: ${upset.map(s => s.name).join(', ')}.` : ''));
+        }
 
         // 4. Milestones (only the firsts that are shorter than the longest stand)
         if (m.milestones.length) {
@@ -936,22 +1006,107 @@
                 m.milestones.map(ms => `First ${ms.k}/${SL.toLowerCase()} (${ms.scope} clays): ` + m.shooters.map(s => `${s.name} ${ms.rows[s.k].hits}/${ms.rows[s.k].shot}`).join(', ')).join('\n'));
         }
 
-        // 5. Stand by stand (paged at 10 stands per slide)
-        for (let start = 0; start < m.nStands; start += 10) {
-            const idx = m.stands.map((_, i) => i).slice(start, start + 10);
-            const last = start + 10 >= m.nStands;
-            const scols = `0.9fr ${m.shooters.map(() => '1fr').join(' ')} 1fr`;
-            const cell = (h, n, extra = '') => `<div class="dk-c dk-cell ${band(pct(h, n))} ${extra}">${n ? `${h}/${n} · ${fmtPct(pct(h, n))}` : '–'}</div>`;
+        // 5. Stand by stand: shooters down the side, stands along the top (paged when there are many)
+        const perPage = m.nStands <= 13 ? m.nStands : Math.ceil(m.nStands / Math.ceil(m.nStands / 12));
+        for (let start = 0; start < m.nStands; start += perPage) {
+            const idx = m.stands.map((_, i) => i).slice(start, start + perPage);
+            const last = start + perPage >= m.nStands;
+            const scols = `max-content repeat(${idx.length}, 1fr)${last ? ' minmax(120px, 0.9fr)' : ''}`;
+            const cell = (h, n, extra = '') => `<div class="dk-c dk-cell ${band(pct(h, n))} ${extra}">${n ? `<span class="dk-hn">${h}/${n}</span><span class="dk-hp">${fmtPct(pct(h, n))}</span>` : '–'}</div>`;
             add('', `
-                <h2 class="dk-h">${SL} by ${SL.toLowerCase()}${m.nStands > 10 ? ` <span class="dk-dim">(${start + 1}–${Math.min(start + 10, m.nStands)})</span>` : ''}</h2>
+                <h2 class="dk-h">${SL} by ${SL.toLowerCase()}${m.nStands > perPage ? ` <span class="dk-dim">(${start + 1}–${Math.min(start + perPage, m.nStands)})</span>` : ''}</h2>
                 <div class="dk-sub">Hits / clays and hit rate for every ${SL.toLowerCase()}</div>
-                <div class="dk-grid dk-tight" style="grid-template-columns:${scols}">
-                    <div class="dk-hd">${SL}</div>${m.shooters.map(s => `<div class="dk-hd dk-c dk-stack dk-who-top">${chip(s)}<span>${esc(s.name)}</span></div>`).join('')}<div class="dk-hd dk-c">Squad</div>
-                    ${idx.map(si => `<div class="dk-strong">${esc(m.standName(si))}</div>${m.shooters.map(s => cell(s.perStand[si].hits, s.perStand[si].shot)).join('')}${cell(m.squad.perStand[si].hits, m.squad.perStand[si].shot)}`).join('')}
-                    ${last ? `<div class="dk-strong dk-total">Total</div>${m.shooters.map(s => cell(s.hits, s.shot, 'dk-total')).join('')}${cell(m.squad.hits, m.squad.shot, 'dk-total')}` : ''}
+                <div class="dk-grid dk-tight dk-sbs${m.shooters.length > 6 ? ' dk-sbs-tight' : ''}" style="grid-template-columns:${scols}">
+                    <div class="dk-hd">Shooter</div>${idx.map(si => `<div class="dk-hd dk-c dk-stack"><span>${esc(m.stands[si].id)}</span><span class="dk-dim dk-small">${m.stands[si].targets}</span></div>`).join('')}${last ? '<div class="dk-hd dk-c">Total</div>' : ''}
+                    ${m.shooters.map(s => `<div class="dk-strong dk-nowrap">${who(s)}</div>${idx.map(si => cell(s.perStand[si].hits, s.perStand[si].shot)).join('')}${last ? cell(s.hits, s.shot, 'dk-total-col') : ''}`).join('')}
+                    <div class="dk-strong dk-squad-row">Squad</div>${idx.map(si => cell(m.squad.perStand[si].hits, m.squad.perStand[si].shot, 'dk-squad-row')).join('')}${last ? cell(m.squad.hits, m.squad.shot, 'dk-total-col dk-squad-row') : ''}
                 </div>
                 <div class="dk-legend"><span class="dk-cell b80">80%+</span><span class="dk-cell b60">60–79%</span><span class="dk-cell b40">40–59%</span><span class="dk-cell b0">under 40%</span></div>`,
                 idx.map(si => `${m.standName(si)}: ` + m.shooters.map(s => `${s.name} ${s.perStand[si].hits}/${s.perStand[si].shot}`).join(', ') + ` | squad ${m.squad.perStand[si].hits}/${m.squad.perStand[si].shot}`).join('\n'));
+        }
+
+        // 5b. Squad hit rate per stand: a darker-is-better heat map plus the squad's column chart
+        {
+            const played = m.stands.map((_, si) => si).filter(si => m.squad.perStand[si].shot > 0);
+            const rates = m.stands.map((_, si) => m.squad.perStand[si].rate);
+            const hiR = Math.max(...played.map(si => rates[si])), loR = Math.min(...played.map(si => rates[si]));
+            const fills = rates.map(r => (r === null ? '#3a2a20' : played.length > 1 && r === hiR ? '#fbbf24' : played.length > 1 && r === loR ? '#fb7185' : '#c9b8a6'));
+            const many = m.nStands > 13;
+            const hcols = `max-content repeat(${m.nStands}, 1fr) minmax(90px, 0.8fr)`;
+            const hcell = (h, n) => { const p = pct(h, n); return `<div class="dk-heat" style="background:${heat(p)};color:${heatInk(p)}">${n ? (many ? h : `<strong>${h}</strong><span class="dk-heat-n">/${n}</span>`) : '–'}</div>`; };
+            // Callouts: hardest, easiest and the stand where the squad was closest together.
+            const present = (si) => m.shooters.filter(s => s.perStand[si].shot > 0);
+            const bestOn = (si) => leadersBy(present(si), s => s.standPcts[si]);
+            const hard = m.worst, easy = m.best;
+            let level = null;
+            if (m.shooters.length > 1) played.forEach(si => {
+                const ps = present(si).map(s => s.standPcts[si]);
+                if (ps.length < 2) return;
+                const spread = Math.max(...ps) - Math.min(...ps);
+                if (si !== hard && si !== easy && (!level || spread < level.spread)) level = { si, spread };
+            });
+            const line = (si) => `${m.squad.perStand[si].hits} of ${m.squad.perStand[si].shot}`;
+            const callouts = [];
+            if (hard !== undefined && played.length > 1) {
+                const b = bestOn(hard);
+                callouts.push({ cls: 'bad', head: `Toughest · ${m.standName(hard)}`, text: `${fmtPct(rates[hard])} for the squad (${line(hard)}). Best there: ${joinNames(b.map(s => s.name))} with ${b[0].perStand[hard].hits}/${b[0].perStand[hard].shot}.` });
+            }
+            if (easy !== undefined && easy !== hard) {
+                const clean = present(easy).filter(s => s.perStand[easy].hits === s.perStand[easy].targets && s.perStand[easy].shot === s.perStand[easy].targets);
+                callouts.push({ cls: 'good', head: `Easiest · ${m.standName(easy)}`, text: `${fmtPct(rates[easy])} for the squad (${line(easy)}).${clean.length ? ` Clean: ${joinNames(clean.map(s => s.name))}.` : ''}` });
+            }
+            if (level) {
+                const ps = present(level.si);
+                const hs = ps.map(s => s.perStand[level.si].hits), lo = Math.min(...hs), hi = Math.max(...hs), n = ps[0].perStand[level.si].shot;
+                const sameN = ps.every(s => s.perStand[level.si].shot === n);
+                callouts.push({ cls: 'blue', head: `Closest · ${m.standName(level.si)}`, text: sameN ? (lo === hi ? `Everyone scored ${lo}/${n}.` : `Every shooter scored between ${lo} and ${hi} out of ${n}.`) : `The squad was within ${Math.round(level.spread * 100)} percentage points of each other.` });
+            }
+            add('dk-alt', `
+                <h2 class="dk-h">Squad hit rate per ${SL.toLowerCase()}</h2>
+                <div class="dk-sub">Hits per ${SL.toLowerCase()}. Darker = more clays broken.</div>
+                <div class="dk-heatgrid${m.shooters.length > 6 ? ' dk-heatgrid-tight' : ''}" style="grid-template-columns:${hcols}">
+                    <div></div>${m.stands.map(st => `<div class="dk-heat-hd"><span>${esc(st.id)}</span><span class="dk-dim dk-small">${st.targets}</span></div>`).join('')}<div class="dk-heat-hd">Tot</div>
+                    ${m.shooters.map(s => `<div class="dk-strong dk-line dk-nowrap">${who(s)}</div>${m.stands.map((_, si) => hcell(s.perStand[si].hits, s.perStand[si].shot)).join('')}<div class="dk-heat-tot">${s.hits}</div>`).join('')}
+                    <div class="dk-strong dk-heat-squad">Squad %</div>${rates.map(r => `<div class="dk-heat-squad dk-c">${fmtPct(r)}</div>`).join('')}<div class="dk-heat-squad dk-c">${fmtPct(m.squad.rate)}</div>
+                </div>
+                ${m.shooters.length > 9 ? '' : `<div class="dk-chart dk-squad-chart">${columnChart({ values: rates, labels: m.stands.map(st => st.id), fills, w: 1728, h: m.shooters.length > 6 ? 150 : 230, valueLabels: true, labelSize: m.nStands > 16 ? 20 : 24 })}</div>`}
+                ${callouts.length ? `<div class="dk-callcards">${callouts.map(c => `<div class="dk-callcard ${c.cls}"><div class="dk-story-label">${esc(c.head)}</div><div>${esc(c.text)}</div></div>`).join('')}</div>` : ''}`,
+                played.map(si => `${m.standName(si)}: squad ${line(si)} (${fmtPct(rates[si])})`).join('\n')
+                + (callouts.length ? '\n' + callouts.map(c => `${c.head}: ${c.text}`).join('\n') : '')
+                + '\nBars: gold = best stand, pink = worst stand.');
+        }
+
+        // 5c. Shooter profiles: each shooter's stand-by-stand hit rate as columns (6 per slide)
+        {
+            const avg = m.squad.rate;
+            const fill = (s, si) => { const p = s.perStand[si]; if (!p.shot) return '#3a2a20'; return p.hits === p.targets && p.shot === p.targets ? '#fbbf24' : s.standPcts[si] >= 0.5 ? '#a08a74' : '#5c4636'; };
+            const pages = [];
+            const perProfile = Math.ceil(m.ranked.length / Math.ceil(m.ranked.length / 6));   // balanced pages
+            for (let i = 0; i < m.ranked.length; i += perProfile) pages.push(m.ranked.slice(i, i + perProfile));
+            pages.forEach((group, pi) => {
+                const cols = group.length <= 2 ? 2 : 3;
+                const cw = cols === 2 ? 820 : 530;
+                add(pi % 2 ? 'dk-alt' : '', `
+                    <h2 class="dk-h">Shooter profiles${pages.length > 1 ? ` <span class="dk-dim">(${pi + 1}/${pages.length})</span>` : ''}</h2>
+                    <div class="dk-legend dk-prof-legend"><span><i style="background:#fbbf24"></i>Clean ${SL.toLowerCase()}</span><span><i style="background:#a08a74"></i>50%+</span><span><i style="background:#5c4636"></i>Under 50%</span><span><i class="dk-dash"></i>Squad average (${fmtPct(avg)})</span></div>
+                    <div class="dk-profiles" style="grid-template-columns:repeat(${cols}, 1fr)">
+                        ${group.map(s => {
+                            const clean = cleanStands(m, s);
+                            const [f, b] = halves(s);
+                            return `<div class="dk-profile">
+                                <div class="dk-prof-head"><span class="dk-prof-name dk-line">${who(s)}</span><span class="dk-prof-score">${s.hits}<span class="dk-dim">/${s.shot}</span></span></div>
+                                ${columnChart({ values: s.standPcts, labels: m.stands.map(st => st.id), fills: m.stands.map((_, si) => fill(s, si)), w: cw - 48, h: group.length > 3 || cols === 2 ? 190 : 230, avg, labelSize: m.nStands > 13 ? 18 : 22, gapRatio: 0.18 })}
+                                <div class="dk-prof-stats">
+                                    <div><span class="dk-dim">Longest run</span><strong>${s.hitStreak.len}</strong><span class="dk-dim">${s.hitStreak.len ? esc(`${SL === 'Station' ? 'Stn' : 'St'} ${shortPos(m, s.hitStreak.from)} → ${shortPos(m, s.hitStreak.to)}`) : '&nbsp;'}</span></div>
+                                    <div><span class="dk-dim">Clean ${SL.toLowerCase()}s</span><strong>${clean.length}</strong><span class="dk-dim">${clean.length ? esc(clean.map(si => m.stands[si].id).join(', ')) : 'none'}</span></div>
+                                    <div><span class="dk-dim">1st / 2nd half</span><strong>${f}/${b}</strong><span class="dk-dim">&nbsp;</span></div>
+                                </div>
+                            </div>`;
+                        }).join('')}
+                    </div>`,
+                    group.map(s => { const [f, b] = halves(s); const c = cleanStands(m, s); return `${s.name}: ${s.hits}/${s.shot}; longest run ${s.hitStreak.len}; clean ${SL.toLowerCase()}s ${c.length ? c.map(si => m.stands[si].id).join(', ') : 'none'}; first half ${f}, second half ${b}.`; }).join('\n')
+                    + `\nGold = clean ${SL.toLowerCase()}, light = 50% or better, dark = under 50%. Dashed line = squad average ${fmtPct(avg)}.`);
+            });
         }
 
         // 6. Hit rate per stand
@@ -1100,24 +1255,48 @@
                 [...bests, ...worsts].map(a => `${a.name}: ${a.who.map(s => s.name).join(' & ')} — ${a.stat}`).join('\n'));
         }
 
-        // 12. Score check (replaces the paper-card audit: there are no handwritten totals here)
-        add('dk-alt', `
-            <h2 class="dk-h">Score check</h2>
-            <div class="dk-sub">Every number in this deck is recomputed from the scored clays</div>
-            <div class="dk-grid${tight}" style="grid-template-columns:1.3fr 1fr 1fr 1fr 1fr">
-                <div class="dk-hd">Shooter</div><div class="dk-hd dk-c">Sum of ${SL.toLowerCase()}s</div><div class="dk-hd dk-c">Clay-by-clay</div><div class="dk-hd dk-c">Running total</div><div class="dk-hd dk-c">Not shot</div>
-                ${m.shooters.map(s => {
-                    const bySeq = s.seq.filter(e => e.hit).length;
-                    const byCum = s.cumulative[s.cumulative.length - 1] || 0;
-                    const ok = bySeq === s.hits && byCum === s.hits;
-                    return `<div class="dk-strong">${who(s)}</div><div class="dk-c">${s.hits}</div><div class="dk-c">${bySeq} ${ok ? '✓' : '✗'}</div><div class="dk-c">${byCum} ${ok ? '✓' : '✗'}</div><div class="dk-c">${s.unshot || '–'}</div>`;
-                }).join('')}
-            </div>
-            <div class="dk-callouts">
-                <div>Squad: ${m.squad.hits} hits = ${m.shooters.map(s => s.hits).join(' + ')} ${sum(m.shooters.map(s => s.hits)) === m.squad.hits ? '✓' : '✗'}</div>
-                ${incomplete.length ? `<div>Not shot: ${esc(joinNames(incomplete.map(s => `${s.name} (${s.unshot})`)))} — left out of every rate, not counted as misses.</div>` : '<div>Every scheduled clay was scored.</div>'}
-            </div>`,
-            'Totals cross-checked three ways: per-stand sums, clay-by-clay count and the running total at the last stand.');
+        // 12. Score check: every mark, stand by stand, against the stand totals and the final scores
+        {
+            const marksFor = (s, si) => {
+                const st = s.rawStands[si] || { hits: [], groups: [] };
+                const startOf = new Set((st.groups || []).map(g => g.idx[0]));
+                const out = st.hits.map((h, i) => ({ h, gap: i > 0 && startOf.has(i) }));
+                const opt = s.seq.find(e => e.si === si && e.clay === 'OPT');
+                if (opt) out.push({ h: opt.hit, gap: true, opt: true });
+                return out;
+            };
+            const markHtml = (list) => list.map(x => `<span class="dk-mk ${x.h === null ? 'dk-mk-none' : x.h ? 'dk-mk-hit' : 'dk-mk-miss'}${x.gap ? ' dk-mk-gap' : ''}">${x.h === null ? '·' : x.h ? '/' : 'O'}</span>`).join('');
+            const recount = (s, si) => marksFor(s, si).filter(x => x.h).length;
+            const checks = m.shooters.map(s => m.stands.map((_, si) => recount(s, si) === s.perStand[si].hits));
+            const nChecks = m.shooters.length * m.nStands, nOk = sum(checks.map(r => r.filter(Boolean).length));
+            const totalsOk = m.shooters.every(s => s.seq.filter(e => e.hit).length === s.hits && (s.cumulative[s.cumulative.length - 1] || 0) === s.hits);
+            const maxMarks = Math.max(...m.stands.map((st, si) => Math.max(st.targets, ...m.shooters.map(s => marksFor(s, si).length))));
+            const colW = maxMarks * 19 + Math.ceil(maxMarks / 2) * 6 + 80;
+            const fitShooters = Math.max(1, Math.min(6, Math.floor((1728 - 130) / colW)));
+            const perShooters = Math.ceil(m.shooters.length / Math.ceil(m.shooters.length / fitShooters));   // balanced pages
+            const rowsPer = 14;
+            const shPages = [], stPages = [];
+            for (let i = 0; i < m.shooters.length; i += perShooters) shPages.push(m.shooters.slice(i, i + perShooters));
+            for (let i = 0; i < m.nStands; i += rowsPer) stPages.push(m.stands.map((_, k) => k).slice(i, i + rowsPer));
+            const nPages = shPages.length * stPages.length;
+            let page = 0;
+            stPages.forEach((sts, sp) => shPages.forEach(group => {
+                page++;
+                const lastRows = sp === stPages.length - 1;
+                const cols = `max-content max-content repeat(${group.length}, max-content max-content) 1fr`;
+                add('dk-alt', `
+                    <h2 class="dk-h">Score check${nPages > 1 ? ` <span class="dk-dim">(${page}/${nPages})</span>` : ''}</h2>
+                    <div class="dk-sub">Every mark as scored (/ = hit, O = miss, · = not shot) against each ${SL.toLowerCase()} total. ${nChecks} ${SL.toLowerCase()} totals checked: ${nOk === nChecks ? `all ${nChecks} match` : `${nOk} match, ${nChecks - nOk} don't`}.</div>
+                    <div class="dk-check" style="grid-template-columns:${cols}">
+                        <div class="dk-hd">${SL === 'Station' ? 'Stn' : 'St'}</div><div class="dk-hd dk-c">T</div>${group.map(s => `<div class="dk-hd dk-check-name">${esc(s.name)}</div><div class="dk-hd"></div>`).join('')}<div class="dk-hd"></div>
+                        ${sts.map(si => `<div class="dk-strong">${esc(m.stands[si].id)}</div><div class="dk-c dk-dim">${m.stands[si].targets}</div>${group.map(s => `<div class="dk-marks">${markHtml(marksFor(s, si))}</div><div class="dk-check-tot">${s.perStand[si].hits} <span class="${checks[s.k][si] ? 'dk-good' : 'dk-bad'}">${checks[s.k][si] ? '✓' : '✗'}</span></div>`).join('')}<div></div>`).join('')}
+                        ${lastRows ? `<div class="dk-strong dk-check-total">Total</div><div class="dk-check-total"></div>${group.map(s => `<div class="dk-check-total"></div><div class="dk-check-total dk-strong">${s.hits}</div>`).join('')}<div class="dk-check-total"></div>` : ''}
+                    </div>
+                    <div class="dk-footnote">Totals cross-checked three ways (${SL.toLowerCase()} sums, clay-by-clay count, running total): ${totalsOk ? 'all agree ✓' : 'mismatch found ✗'}. Squad ${m.squad.hits} = ${m.shooters.map(s => s.hits).join(' + ')}.${incomplete.length ? ` Not shot: ${esc(joinNames(incomplete.map(s => `${s.name} (${s.unshot})`)))}, left out of every rate.` : ''}${D.optionLabel ? ' The option target is shown last on the station it was taken.' : ''}</div>`,
+                    group.map(s => `${s.name}: ` + sts.map(si => `${m.stands[si].id} ${marksFor(s, si).map(x => (x.h === null ? '.' : x.h ? '/' : 'O')).join('')} = ${s.perStand[si].hits}`).join('; ')).join('\n')
+                    + `\n${nOk}/${nChecks} stand totals match their marks. Totals cross-checked: ${totalsOk ? 'all agree' : 'mismatch'}.`);
+            }));
+        }
 
         // 13. Closing
         add('dk-orange', `
@@ -1286,6 +1465,76 @@
         .dk-pageno { position: absolute; right: 96px; bottom: 28px; font-size: 24px; color: #8f7e71; }
         .dk-orange .dk-pageno { color: #431407; }
         .dk-slide strong { font-weight: 700; }
+        .dk-small { font-size: 24px; }
+        /* Cover squad scores */
+        .dk-cover-squad { display: grid; gap: 18px 28px; margin-top: 40px; }
+        .dk-cover-shooter { border-top: 4px solid #fb923c; padding-top: 12px; font-size: 24px; }
+        .dk-cover-name { font-size: 30px; font-weight: 700; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dk-cover-score { margin-top: 4px; } .dk-cover-score > span:first-child { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 60px; color: #fdba74; line-height: 1.1; margin-right: 6px; }
+        .dk-cover-tight { gap: 10px 24px; margin-top: 24px; } .dk-cover-tight .dk-cover-score > span:first-child { font-size: 44px; }
+        .dk-cover-total { margin-top: 22px; font-size: 30px; color: #d6c7b8; } .dk-cover-total strong { color: #fff7ed; }
+        /* Final standings */
+        .dk-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin: 10px 0 16px; }
+        .dk-tile { background: #2b1e16; border-radius: 14px; padding: 18px 24px; }
+        .dk-tile.dk-tile-gold { background: #b45309; } .dk-tile.dk-tile-gold .dk-tile-label, .dk-tile.dk-tile-gold .dk-tile-sub { color: #ffedd5; }
+        .dk-tile-label { font-family: 'Oswald', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 2px; font-size: 24px; color: #d6c7b8; }
+        .dk-tile-big { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 76px; line-height: 1.1; color: #fff7ed; }
+        .dk-tile-sub { font-size: 24px; color: #d6c7b8; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dk-standings { display: grid; grid-template-columns: 70px 1fr 140px 120px 420px; align-items: stretch; }
+        .dk-standings > div { padding: 8px 12px; border-bottom: 2px solid #3a2a20; display: flex; flex-direction: column; justify-content: center; }
+        .dk-standings > .dk-hd { flex-direction: row; align-items: flex-end; justify-content: flex-start; font-size: 24px; padding-bottom: 6px; }
+        .dk-standings .dk-st-lead { background: #3b2416; }
+        .dk-st-rank { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 56px; color: #fb923c; line-height: 1; align-items: center; }
+        .dk-st-who { font-size: 30px; } .dk-st-who .dk-dim { font-size: 24px; }
+        .dk-st-score { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 56px; line-height: 1; align-items: center; color: #fff7ed; }
+        .dk-st-gap { font-size: 28px; color: #d6c7b8; }
+        .dk-bar { height: 26px; background: #3a2a20; border-radius: 4px; overflow: hidden; } .dk-bar span { display: block; height: 100%; background: #d6c7b8; }
+        .dk-st-lead .dk-bar span { background: #fb923c; }
+        .dk-standings-tight > div { padding: 4px 12px; } .dk-standings-tight .dk-st-rank, .dk-standings-tight .dk-st-score { font-size: 40px; }
+        .dk-classes-h { margin-top: 22px; border-bottom: none !important; }
+        .dk-classes { display: grid; grid-template-columns: repeat(auto-fit, minmax(300px, 1fr)); gap: 20px; margin-top: 8px; }
+        .dk-class { border-left: 6px solid #fb923c; background: #2b1e16; padding: 10px 18px; font-size: 28px; } .dk-class .dk-dim { font-size: 24px; text-transform: uppercase; letter-spacing: 1px; }
+        /* Stand by stand (shooters down, stands across) */
+        .dk-sbs > div.dk-cell { flex-direction: column; justify-content: center; row-gap: 0; line-height: 1.15; padding: 6px 2px; }
+        .dk-hn { font-size: 28px; } .dk-hp { font-size: 24px; font-weight: 400; opacity: .9; }
+        .dk-sbs .dk-squad-row { border-top: 3px solid #7c5a43; } .dk-sbs .dk-total-col { outline: 3px solid #fdba74; outline-offset: -3px; }
+        .dk-sbs-tight > div.dk-cell { flex-direction: row; column-gap: 6px; } .dk-sbs-tight .dk-hp { display: none; }
+        /* Squad hit rate per stand */
+        .dk-heatgrid { display: grid; gap: 4px; align-items: stretch; font-size: 26px; }
+        .dk-heatgrid > div { display: flex; align-items: center; min-height: 54px; }
+        .dk-heatgrid-tight > div { min-height: 34px; } .dk-heatgrid-tight .dk-heat { font-size: 24px; } .dk-heatgrid-tight .dk-heat-tot { font-size: 30px; }
+        .dk-heatgrid > .dk-nowrap { white-space: nowrap; padding-right: 18px; }
+        .dk-heat-hd { flex-direction: column; justify-content: flex-end; font-weight: 700; color: #fdba74; line-height: 1.1; }
+        .dk-heatgrid > .dk-heat-hd { min-height: 0; }
+        .dk-heat { justify-content: center; border-radius: 4px; font-size: 28px; } .dk-heat-n { font-size: 24px; opacity: .75; }
+        .dk-heat-tot { justify-content: center; font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 40px; color: #fdba74; }
+        .dk-heat-squad { font-weight: 700; color: #d6c7b8; font-size: 24px; justify-content: center; } .dk-heatgrid > .dk-heat-squad.dk-strong { justify-content: flex-start; }
+        .dk-squad-chart { margin-top: 14px; }
+        .dk-callcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 12px; }
+        .dk-callcard { background: #2b1e16; border-top: 6px solid #a8a29e; padding: 12px 20px; font-size: 24px; display: grid; gap: 4px; align-content: start; }
+        .dk-callcard.good { border-color: #fbbf24; } .dk-callcard.bad { border-color: #fb7185; } .dk-callcard.blue { border-color: #60a5fa; }
+        .dk-callcard .dk-story-label { font-size: 26px; }
+        /* Shooter profiles */
+        .dk-prof-legend { margin: 4px 0 18px; gap: 30px; } .dk-prof-legend span { padding: 0; display: flex; align-items: center; gap: 10px; }
+        .dk-prof-legend i { display: inline-block; width: 26px; height: 20px; border-radius: 3px; } .dk-prof-legend i.dk-dash { height: 0; border-top: 3px dashed #fdba74; border-radius: 0; }
+        .dk-profiles { display: grid; gap: 24px; }
+        .dk-profile { background: #2b1e16; border-radius: 14px; padding: 16px 24px 14px; }
+        .dk-profile svg { display: block; }
+        .dk-prof-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
+        .dk-prof-name { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 34px; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
+        .dk-prof-score { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 52px; color: #fdba74; line-height: 1; } .dk-prof-score .dk-dim { font-size: 28px; }
+        .dk-prof-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 24px; margin-top: 8px; line-height: 1.2; }
+        .dk-prof-stats > div { display: flex; flex-direction: column; min-width: 0; } .dk-prof-stats strong { font-size: 34px; line-height: 1.1; } .dk-prof-stats .dk-dim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        /* Score check */
+        .dk-check { display: grid; font-size: 24px; column-gap: 0; }
+        .dk-check > div { padding: 5px 10px; border-bottom: 2px solid #3a2a20; display: flex; align-items: center; white-space: nowrap; }
+        .dk-check > .dk-hd { font-size: 24px; padding-bottom: 6px; }
+        .dk-marks { font-weight: 700; letter-spacing: 0; padding-left: 22px !important; }
+        .dk-mk { display: inline-block; width: 19px; text-align: center; } .dk-mk-gap { margin-left: 6px; }
+        .dk-mk-hit { color: #f5ede6; } .dk-mk-miss { color: #fb923c; } .dk-mk-none { color: #8f7e71; }
+        .dk-check-name { padding-left: 22px !important; }
+        .dk-check-tot { font-weight: 700; padding-right: 22px !important; }
+        .dk-check-total { border-top: 3px solid #7c5a43; border-bottom: none !important; font-size: 30px; }
 
         /* Viewer */
         #deck-viewer { position: fixed; inset: 0; z-index: 80; background: #0c0806; display: flex; flex-direction: column; color: #f5ede6; }
