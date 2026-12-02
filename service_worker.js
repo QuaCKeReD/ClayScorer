@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clayscorer-v53';
+const CACHE_NAME = 'clayscorer-v64';
 
 // Same-origin assets: `cache.addAll` is all-or-nothing, but these are local files
 // we control, so a hard-fail here is the right behaviour.
@@ -19,6 +19,7 @@ const LOCAL_ASSETS = [
   './assets/import.js',
   './assets/presentation.js',
   './assets/weather.js',
+  './assets/cpsa-grounds.json',
   './assets/vendor/fonts/oswald-latin-600-normal.woff2',
   './assets/vendor/fonts/oswald-latin-700-normal.woff2',
   './assets/vendor/fonts/dm-sans-latin-400-normal.woff2',

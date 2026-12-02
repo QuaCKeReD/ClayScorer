@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-02 (deck: final standings, squad heat map, profiles, score check)';
+    const SCORER_BUILD = 'scorer 2026-12-02 (deck: cover without squad)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -767,6 +767,52 @@
         state[k] = v;
         save();
         renderHistory();
+        if (k === 'ground' && state.registered) checkCpsaGround();
+    };
+
+    // ---- Registered competitions: the ground is checked against the CPSA grounds list
+    // (assets/cpsa-grounds.json, [{ name, county? }]); a confident match replaces the typed
+    // name with the list's spelling, and the list feeds the ground field's suggestions.
+    let cpsaGrounds = null;
+    function loadCpsaGrounds() {
+        if (!cpsaGrounds) cpsaGrounds = fetch('assets/cpsa-grounds.json').then(r => (r.ok ? r.json() : [])).catch(() => [])
+            .then(list => {
+                const items = (Array.isArray(list) ? list : []).map(g => (typeof g === 'string' ? { name: g } : g)).filter(g => g && g.name);
+                let dl = document.getElementById('cpsa-grounds');
+                if (!dl) { dl = document.createElement('datalist'); dl.id = 'cpsa-grounds'; document.body.appendChild(dl); }
+                dl.innerHTML = items.map(g => `<option value="${escapeHtml(g.name)}">${g.county ? escapeHtml(g.county) : ''}</option>`).join('');
+                return items;
+            });
+        return cpsaGrounds;
+    }
+    const groundKey = (t) => String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ')
+        .replace(/\b(the|shooting|school|grounds?|clay|clays|pigeon|club|ltd|limited|centre|center|sporting)\b/g, ' ').replace(/\s+/g, ' ').trim();
+    function matchCpsaGround(typed, items) {
+        const k = groundKey(typed);
+        if (!k) return null;
+        const exact = items.filter(g => groundKey(g.name) === k);
+        if (exact.length === 1) return exact[0];
+        const part = items.filter(g => { const gk = groundKey(g.name); return gk && (gk.includes(k) || k.includes(gk)); });
+        return part.length === 1 ? part[0] : null;
+    }
+    async function checkCpsaGround() {
+        const typed = (state.ground || '').trim();
+        if (!typed) return;
+        const items = await loadCpsaGrounds();
+        if (!items.length) return;                    // no list available: leave the name alone
+        const hit = matchCpsaGround(typed, items);
+        if (!hit) { notify(`"${typed}" isn't in the CPSA grounds list. Check the spelling, or pick from the suggestions.`, 'error'); return; }
+        if (hit.name !== typed && (state.ground || '').trim() === typed) {
+            state.ground = hit.name;
+            document.getElementById('field-ground').value = hit.name;
+            save(); renderHistory();
+            notify(`Ground set to the CPSA name: ${hit.name}`, 'success');
+        }
+    }
+    window.setRegistered = (on) => {
+        if (on) state.registered = true; else delete state.registered;   // stored only when set
+        render(); save();
+        if (on) loadCpsaGrounds().then(() => checkCpsaGround());
     };
 
     window.updateStandCount = (c) => {
@@ -2238,7 +2284,7 @@
                     <div class="grid grid-cols-2 gap-2">
                         <div class="col-span-2 sm:col-span-1 space-y-1 min-w-0">
                             <label for="field-ground" class="${LABEL}">Shooting ground</label>
-                            <input type="text" id="field-ground" placeholder="e.g. West Wycombe" class="${FIELD}" oninput="updateField('ground', this.value)" onchange="commitField('ground', this.value)">
+                            <input type="text" id="field-ground" placeholder="e.g. West Wycombe" class="${FIELD}" autocomplete="off" oninput="updateField('ground', this.value)" onchange="commitField('ground', this.value)">
                         </div>
                         <div class="space-y-1 min-w-0">
                             <label for="field-date" class="${LABEL}">Date</label>
@@ -2249,6 +2295,10 @@
                             <label for="field-event" class="${LABEL}">Event name</label>
                             <input type="text" id="field-event" placeholder="e.g. Club Championship" class="${FIELD}" oninput="updateField('event', this.value)" onchange="commitField('event', this.value)">
                         </div>
+                        <label class="col-span-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
+                            <input type="checkbox" id="field-registered" class="w-5 h-5 flex-shrink-0 accent-orange-500" onchange="setRegistered(this.checked)">
+                            <span>Registered competition <span class="font-normal text-slate-500">(checks the ground against the CPSA grounds list)</span></span>
+                        </label>
                         <p class="col-span-2 text-xs text-slate-500">Scores save automatically. Enter a ground or event name to keep this round in History.</p>
                     </div>
 
@@ -2655,6 +2705,9 @@
         document.getElementById('field-ground').value = state.ground || '';
         document.getElementById('field-date').value = state.date || '';
         document.getElementById('field-event').value = state.event || '';
+        document.getElementById('field-registered').checked = !!state.registered;
+        document.getElementById('field-ground').setAttribute('list', state.registered ? 'cpsa-grounds' : '');
+        if (state.registered) loadCpsaGrounds();
         document.getElementById('field-notes').value = state.notes || '';
         const wxEl = document.getElementById('weather-section');
         if (wxEl) wxEl.innerHTML = window.ClayWeather ? ClayWeather.sectionHtml(state.weather) : '';
@@ -3059,6 +3112,7 @@
                 standLabel: ROUND_LABEL,
                 optionLabel: OPTION ? (OPTION.label || 'OPT') : null,
                 ground: state.ground || '', event: state.event || '', date: state.date || '',
+                registered: !!state.registered,
                 stands: state.stands.map(st => ({ id: st.id, targets: standTargets(st), extraClay: !!st.extraClay })),
                 shooters,
                 deckTitle: state.deckTitle || '',

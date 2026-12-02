@@ -41,7 +41,7 @@ Hard rules (accuracy matters more than the joke):
 - Keep it about the shooting, the kit, the weather and the day. Nothing about anyone's appearance, age, gender, race, religion, health, family or anything personal. No swearing, no innuendo.
 - British English. Short, punchy lines: one or two sentences, at most about 120 characters per roast or verdict, titles at most 48 characters.
 - Don't repeat the same joke or phrase across lines. Vary the openings.
-- Titles: no date (the app adds it). Each must name the ground or the event, and between them mix in the squad hit rate, the podium result (winner, margin, photo finish or walkover) and the weather when there is any.
+- Titles: no date. Each must name the ground or the event, and between them mix in the squad hit rate, the podium result (winner, margin, photo finish or walkover) and the weather when there is any.
 - Return one entry per shooter in "squad" and "streakVerdicts", using each name exactly once. Return one entry per award in "awardNames", keeping the "base" exactly as given.
 - If a slot doesn't apply (e.g. no weather, no notes, no kit), return an empty string for it.`;
 
@@ -49,7 +49,7 @@ const STR = { type: 'string' };
 const SCHEMA = {
     type: 'object',
     additionalProperties: false,
-    required: ['titles', 'cover', 'weather', 'squad', 'kit', 'milestones', 'barrels', 'types', 'streaks', 'streakVerdicts', 'stories', 'awards', 'awardNames', 'notes', 'closing'],
+    required: ['titles', 'cover', 'weather', 'squad', 'kit', 'milestones', 'barrels', 'types', 'streakVerdicts', 'stories', 'awards', 'awardNames'],
     properties: {
         titles: { type: 'array', items: STR, description: '4 title ideas, no date' },
         cover: { ...STR, description: 'One-line gag for the cover about the squad result' },
@@ -59,13 +59,10 @@ const SCHEMA = {
         milestones: { ...STR, description: 'One overall line for the milestones slide, or ""' },
         barrels: { ...STR, description: 'One overall line for the barrel-by-barrel slide, or ""' },
         types: { ...STR, description: 'One overall line for the clay types slide, or ""' },
-        streaks: { ...STR, description: 'One overall line for the streaks and slumps slide' },
-        streakVerdicts: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['name', 'verdict'], properties: { name: STR, verdict: STR } } },
+        streakVerdicts: { type: 'array', description: 'One verdict per shooter on their form (runs and slumps), shown on their profile card', items: { type: 'object', additionalProperties: false, required: ['name', 'verdict'], properties: { name: STR, verdict: STR } } },
         stories: { type: 'object', additionalProperties: false, required: ['overall', 'best', 'worst', 'contrast'], properties: { overall: STR, best: STR, worst: STR, contrast: STR } },
         awards: { ...STR, description: 'One overall line for the awards slide' },
         awardNames: { type: 'array', items: { type: 'object', additionalProperties: false, required: ['base', 'name'], properties: { base: STR, name: STR } } },
-        notes: { ...STR, description: 'One line for the final slide about the round notes, or "" if none' },
-        closing: { ...STR, description: 'Closing line for the final scores slide' }
     }
 };
 
@@ -90,7 +87,7 @@ function linesOf(text) {
     const out = [];
     const add = (id, t) => { if (typeof t === 'string' && t.trim()) out.push({ id, text: t }); };
     (text.titles || []).forEach((t, i) => add(`titles.${i}`, t));
-    ['cover', 'weather', 'kit', 'milestones', 'barrels', 'types', 'streaks', 'awards', 'notes', 'closing'].forEach(k => add(k, text[k]));
+    ['cover', 'weather', 'kit', 'milestones', 'barrels', 'types', 'awards'].forEach(k => add(k, text[k]));
     (text.squad || []).forEach(e => add(`squad.${e?.name}`, e?.roast));
     (text.streakVerdicts || []).forEach(e => add(`verdict.${e?.name}`, e?.verdict));
     ['overall', 'best', 'worst', 'contrast'].forEach(k => add(`stories.${k}`, text.stories?.[k]));
@@ -100,7 +97,7 @@ function removeLines(text, ids) {
     const drop = new Set(ids);
     const t = JSON.parse(JSON.stringify(text));
     t.titles = (t.titles || []).filter((_, i) => !drop.has(`titles.${i}`));
-    ['cover', 'weather', 'kit', 'milestones', 'barrels', 'types', 'streaks', 'awards', 'notes', 'closing'].forEach(k => { if (drop.has(k)) t[k] = ''; });
+    ['cover', 'weather', 'kit', 'milestones', 'barrels', 'types', 'awards'].forEach(k => { if (drop.has(k)) t[k] = ''; });
     t.squad = (t.squad || []).filter(e => !drop.has(`squad.${e?.name}`));
     t.streakVerdicts = (t.streakVerdicts || []).filter(e => !drop.has(`verdict.${e?.name}`));
     if (t.stories) ['overall', 'best', 'worst', 'contrast'].forEach(k => { if (drop.has(`stories.${k}`)) t.stories[k] = ''; });
@@ -174,13 +171,10 @@ function mockResult(facts, tone) {
             milestones: facts.milestones ? `[${tone}] Milestones reviewed.` : '',
             barrels: facts.barrels ? `[${tone}] Barrels counted.` : '',
             types: facts.clayTypes ? `[${tone}] Clay types weighed up.` : '',
-            streaks: `[${tone}] Streaks and slumps, all logged.`,
             streakVerdicts: facts.shooters.map(s => ({ name: s.name, verdict: `[${tone}] ${s.hitStreak} in a row at best.` })),
             stories: { overall: `[${tone}] Some stands were kinder than others.`, best: `[${tone}] The good stand.`, worst: `[${tone}] The bad stand.`, contrast: `[${tone}] Same stand, different results.` },
             awards: `[${tone}] Silverware distributed.`,
             awardNames: (facts.awards || []).map(a => ({ base: a.base, name: `AI ${a.base}` })),
-            notes: facts.notes ? `[${tone}] The notes were read.` : '',
-            closing: `[${tone}] ${top.name} wins. The robot approves.`
         }
     };
 }
