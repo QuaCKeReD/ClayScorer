@@ -224,7 +224,7 @@
                 return `<span class="inline-block rounded-md bg-slate-100 border border-slate-300 px-2 py-1 m-0.5 text-sm"><strong>${i + 1}</strong>: ${n}${extra ? ` <span class="text-slate-500">(${t / 2} pairs +1)</span>` : ` <span class="text-slate-500">(${t / 2} pairs)</span>`}${was !== null && was !== n ? ` <span class="text-orange-700 font-semibold">was ${was}</span>` : ''}${before && !before[i] ? ' <span class="text-orange-700 font-semibold">new</span>' : ''}</span>`;
             });
             if (before && before.length > counts.length) warnings.push(before.length - counts.length === 1 ? `${d.stand} ${before.length} isn’t on the cards and stays as it is.` : `${d.stand}s ${counts.length + 1}–${before.length} aren’t on the cards and stay as they are.`);
-            if (counts.length > 20) warnings.push('More than 20 stands — only the first 20 will be imported.');
+            if (counts.length > 40) warnings.push('More than 40 stands — only the first 40 will be imported.');
             summary = `<div class="text-sm text-slate-700 mb-1">${counts.length} ${d.stand.toLowerCase()}${counts.length === 1 ? '' : 's'} — clays per ${d.stand.toLowerCase()} (the highest on any card)${S.target ? ', compared with the round' : ''}:</div><div>${parts.join('')}</div>`;
         } else {
             summary = `<div class="text-sm text-slate-700">${d.name} uses a fixed layout: ${d.fixed.length} ${d.stand.toLowerCase()}s of ${[...new Set(d.fixed)].join('/')} targets${d.option ? ' plus the option target' : ''}.</div>`;

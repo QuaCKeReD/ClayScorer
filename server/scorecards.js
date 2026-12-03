@@ -16,7 +16,7 @@ let client = null;
 export const scorecardReaderAvailable = () => MOCK || !!process.env.ANTHROPIC_API_KEY;
 
 const LAYOUTS = {
-    sporting: 'English Sporting: usually 10 stands (can be 1–20). Each stand is shot as pairs, typically 6, 8 or 10 clays, sometimes with one extra single (+1) at the end of a stand. Different cards may have different numbers of clays per stand.',
+    sporting: 'English Sporting: usually 10 stands (can be 1–40). Each stand is shot as pairs, typically 6, 8 or 10 clays, sometimes with one extra single (+1) at the end of a stand. Different cards may have different numbers of clays per stand.',
     sportrap: 'Sportrap: 5 stands (rounds) of 5 targets each, 25 in total.',
     compak: 'Compak Sporting: 5 stands (rounds) of 5 targets each, 25 in total.',
     skeet: 'English Skeet: 7 stations with 4, 4, 2, 4, 2, 4, 4 targets (24), plus one option target (the 25th) shot after the first miss, or on station 7 if straight. If a card shows the option target, add it as one extra mark at the end of the station where it was shot.'

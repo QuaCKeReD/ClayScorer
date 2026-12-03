@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-03 (regular star follows shooter edits)';
+    const SCORER_BUILD = 'scorer 2026-12-03 (ESP up to 40 stands)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -29,6 +29,7 @@
 
     const KEY = D.storageKey;
     const MAX_SHOOTERS = D.maxShooters || 6;
+    const MAX_STANDS = 40;              // English Sporting: stands 1–40
     const CLASSES = ['AAA', 'AA', 'A', 'B', 'C', 'U'];
     const HAS_STAND_DESCRIPTIONS = D.enableStandDescriptions !== false;
     const SCROLL_SCORE_ROWS = D.scrollScoreRows !== false;
@@ -1736,7 +1737,7 @@
             // English Sporting: one stand per card stand; odd counts mean pairs plus a +1 single.
             const opts = D.targetOptions || [4, 6, 8, 10, 12];
             const minT = Math.min(...opts), maxT = Math.max(...opts);
-            st.stands = (p.standClays || []).slice(0, 20).map((n, i) => {
+            st.stands = (p.standClays || []).slice(0, MAX_STANDS).map((n, i) => {
                 const extraClay = n % 2 === 1;
                 const targets = Math.max(minT, Math.min(maxT, extraClay ? n - 1 : n));
                 return { id: i + 1, targets, extraClay, description: '', clayMeta: normalizeClayMeta([], 2 + (extraClay ? 1 : 0)) };
@@ -1791,7 +1792,7 @@
         if (!D.fixedStands) {
             const opts = D.targetOptions || [4, 6, 8, 10, 12];
             const minT = Math.min(...opts), maxT = Math.max(...opts);
-            (p.standClays || []).slice(0, 20).forEach((n, i) => {
+            (p.standClays || []).slice(0, MAX_STANDS).forEach((n, i) => {
                 if (!n) return;
                 const extraClay = n % 2 === 1;
                 const targets = Math.max(minT, Math.min(maxT, extraClay ? n - 1 : n));
@@ -1854,6 +1855,9 @@
         const headH = isShare ? '40px' : '25px';
         const pairH = isShare ? '25px' : '18px';
         const abbr = ROUND_LABEL.slice(0, 3).toUpperCase();
+        // Big rounds (ESP allows up to 40 stands): headers drop "STA" and pairs show just their
+        // number, so the narrow columns stay readable.
+        const many = state.stands.length > 20;
         const hitBg = '#4ade80';
         const missBg = '#f87171';
         const markStyle = isShare ? 'font-weight:900;' : 'font-weight:400; color:#334155;';
@@ -1892,7 +1896,7 @@
         state.stands.forEach(st => {
             const total = standTargets(st);
             const pairCount = Math.ceil(total / 2);
-            h += `<th colspan="${pairCount}" style="vertical-align:middle; height:${headH}; ${standHeaderBorder}"><div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 0;"><div style="font-weight:900;">${abbr} ${st.id}${st.extraClay ? '+1' : ''}</div></div></th>`;
+            h += `<th colspan="${pairCount}" style="vertical-align:middle; height:${headH}; ${standHeaderBorder}"><div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 0;"><div style="font-weight:900;">${many ? '' : `${abbr} `}${st.id}${st.extraClay ? '+1' : ''}</div></div></th>`;
         });
         if (OPTION) {
             h += `<th style="vertical-align:middle; border-left:${blockBorder} !important; border-right:${blockBorder} !important; ${headerBottomBorder}" rowspan="2"><div class="cell-center">${escapeHtml(OPTION.label || 'OPT')}</div></th>`;
@@ -1902,7 +1906,7 @@
             const total = standTargets(st);
             const pairCount = Math.ceil(total / 2);
             for (let p = 1; p <= pairCount; p++) {
-                h += `<th style="font-size:6pt; height:${pairH}; background:#fafafa; vertical-align:middle; ${standEdgeBorder(p - 1, pairCount)} ${headerBottomBorder}"><div class="cell-center">P${p}</div></th>`;
+                h += `<th style="font-size:6pt; height:${pairH}; background:#fafafa; vertical-align:middle; ${standEdgeBorder(p - 1, pairCount)} ${headerBottomBorder}"><div class="cell-center">${many ? p : `P${p}`}</div></th>`;
             }
         });
         grid.innerHTML = h + '</tr>';
@@ -2289,7 +2293,7 @@
             ? `<div class="space-y-1 min-w-0">
                  <label for="field-stand-count" class="${LABEL}">Number of ${ROUND_LABEL.toLowerCase()}s</label>
                  <select id="field-stand-count" onchange="updateStandCount(this.value)" class="${FIELD}">
-                   ${Array.from({ length: 20 }, (_, i) => `<option value="${i + 1}">${i + 1} ${ROUND_LABEL}${i > 0 ? 's' : ''}</option>`).join('')}
+                   ${Array.from({ length: MAX_STANDS }, (_, i) => `<option value="${i + 1}">${i + 1} ${ROUND_LABEL}${i > 0 ? 's' : ''}</option>`).join('')}
                  </select>
                </div>`
             : `<div class="space-y-1 min-w-0">

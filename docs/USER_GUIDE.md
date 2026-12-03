@@ -4,7 +4,7 @@ ClayScorer Pro scores CPSA clay shooting rounds on your phone, tablet or compute
 
 | Code | Discipline | Layout |
 |---|---|---|
-| **ESP** | English Sporting | You choose the number of stands (1–20) and pairs per stand (2–6), with an optional +1 single clay on any stand |
+| **ESP** | English Sporting | You choose the number of stands (1–40) and pairs per stand (2–6), with an optional +1 single clay on any stand |
 | **STR** | Sportrap | 5 rounds × 5 targets = 25 |
 | **CSP** | Compak Sporting | 5 rounds × 5 targets = 25 |
 | **ESK** | English Skeet | 7 stations, the standard CPSA sequence (H / L / H+L / L+H) plus the option target |
