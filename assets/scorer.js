@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-02 (deck: milestones chart)';
+    const SCORER_BUILD = 'scorer 2026-12-03 (CPSA grounds list from the server, weekly)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -773,18 +773,85 @@
     // ---- Registered competitions: the ground is checked against the CPSA grounds list
     // (assets/cpsa-grounds.json, [{ name, county? }]); a confident match replaces the typed
     // name with the list's spelling, and the list feeds the ground field's suggestions.
-    let cpsaGrounds = null;
+    // The list comes from the server (GET /api/cpsa-grounds, which re-downloads it from the
+    // clayshooting.co.uk directory weekly) and is kept on the device in localStorage
+    // ('clayscorer:cpsa-grounds' = { updatedAt, fetchedAt, items }), asked for again once a week.
+    // Without a server (or offline on first use) the list bundled with the app is used.
+    // After a failed lookup, #cpsa-ground-hint offers "Refresh list" (refreshCpsaGrounds).
+    const CPSA_KEY = 'clayscorer:cpsa-grounds';
+    const CPSA_WEEK = 7 * 24 * 3600 * 1000;
+    let cpsaGrounds = null;      // promise of the list in use
+    let cpsaList = null;         // { updatedAt, items, bundled? } once loaded
+    const readCpsaCache = () => { try { const c = JSON.parse(localStorage.getItem(CPSA_KEY)); return c && Array.isArray(c.items) && c.items.length ? c : null; } catch { return null; } };
+    const storeCpsaCache = (j) => {
+        const c = { updatedAt: j.updatedAt || 0, fetchedAt: Date.now(), items: j.items };
+        try { localStorage.setItem(CPSA_KEY, JSON.stringify(c)); } catch { /* storage full: still use it this time */ }
+        return c;
+    };
+    async function fetchCpsaList() {
+        const cached = readCpsaCache();
+        if (cached && Date.now() - (cached.fetchedAt || 0) < CPSA_WEEK) return cached;
+        try {
+            const r = await fetch('/api/cpsa-grounds', { cache: 'no-store' });
+            const j = r.ok ? await r.json() : null;
+            if (j && Array.isArray(j.items) && j.items.length) return storeCpsaCache(j);
+        } catch { /* offline or no server */ }
+        if (cached) return cached;
+        try {
+            const r = await fetch('assets/cpsa-grounds.json');
+            if (r.ok) return { updatedAt: 0, items: await r.json(), bundled: true };
+        } catch { /* nothing available */ }
+        return { updatedAt: 0, items: [] };
+    }
+    function useCpsaList(c) {
+        const items = (Array.isArray(c.items) ? c.items : []).map(g => (typeof g === 'string' ? { name: g } : g)).filter(g => g && g.name);
+        cpsaList = { ...c, items };
+        let dl = document.getElementById('cpsa-grounds');
+        if (!dl) { dl = document.createElement('datalist'); dl.id = 'cpsa-grounds'; document.body.appendChild(dl); }
+        dl.innerHTML = items.map(g => `<option value="${escapeHtml(g.name)}">${g.county ? escapeHtml(g.county) : ''}</option>`).join('');
+        return items;
+    }
     function loadCpsaGrounds() {
-        if (!cpsaGrounds) cpsaGrounds = fetch('assets/cpsa-grounds.json').then(r => (r.ok ? r.json() : [])).catch(() => [])
-            .then(list => {
-                const items = (Array.isArray(list) ? list : []).map(g => (typeof g === 'string' ? { name: g } : g)).filter(g => g && g.name);
-                let dl = document.getElementById('cpsa-grounds');
-                if (!dl) { dl = document.createElement('datalist'); dl.id = 'cpsa-grounds'; document.body.appendChild(dl); }
-                dl.innerHTML = items.map(g => `<option value="${escapeHtml(g.name)}">${g.county ? escapeHtml(g.county) : ''}</option>`).join('');
-                return items;
-            });
+        if (!cpsaGrounds) cpsaGrounds = fetchCpsaList().then(useCpsaList);
         return cpsaGrounds;
     }
+    const cpsaListDate = () => (cpsaList && cpsaList.updatedAt
+        ? new Date(cpsaList.updatedAt).toLocaleDateString('en-GB', { day: 'numeric', month: 'short', year: 'numeric' })
+        : '');
+    // The note under the ground field after a lookup finds nothing (null hides it).
+    function showCpsaHint(typed) {
+        const el = document.getElementById('cpsa-ground-hint');
+        if (!el) return;
+        if (typed === null) { el.classList.add('hidden'); el.innerHTML = ''; return; }
+        const when = cpsaListDate();
+        el.dataset.ground = typed;
+        el.innerHTML = `<span>"${escapeHtml(typed)}" isn't in the CPSA grounds list${when ? ` (updated ${escapeHtml(when)})` : ''}. Check the spelling, or refresh the list if the ground is new.</span>
+            <button type="button" id="cpsa-refresh-btn" onclick="refreshCpsaGrounds()" class="${BTN_SMALL} bg-white text-slate-800 border-slate-400 inline-flex items-center gap-1 flex-shrink-0"><i data-lucide="refresh-cw" class="w-3.5 h-3.5"></i> Refresh list</button>`;
+        el.classList.remove('hidden');
+        if (window.lucide) lucide.createIcons();
+    }
+    // Ask the server to download the directory again now (it allows one download every
+    // 10 minutes), then repeat the lookup.
+    window.refreshCpsaGrounds = async () => {
+        const btn = document.getElementById('cpsa-refresh-btn');
+        if (btn) { btn.disabled = true; btn.lastChild.textContent = ' Refreshing…'; }
+        let j = null;
+        try {
+            const r = await fetch('/api/cpsa-grounds/refresh', { method: 'POST', headers: { 'X-ClayScorer': '1' }, cache: 'no-store' });
+            j = r.ok ? await r.json() : null;
+            if (!j) notify(r.status === 404 || r.status === 405 || r.status === 501 ? 'Refreshing the list needs the ClayScorer server.' : 'Couldn\'t refresh the grounds list. Try again later.', 'error');
+        } catch { notify('Couldn\'t refresh the grounds list: you seem to be offline.', 'error'); }
+        if (j && Array.isArray(j.items) && j.items.length) {
+            const c = storeCpsaCache(j);
+            cpsaGrounds = Promise.resolve(useCpsaList(c));
+            const when = cpsaListDate();
+            if (j.ok) notify(`Grounds list updated: ${c.items.length} grounds.`, 'success');
+            else if (j.throttled) notify(`The list was refreshed a few minutes ago${when ? ` (${when})` : ''}. Try again later.`, 'info');
+            else notify(`Couldn't reach the grounds directory, so the list from ${when || 'before'} is still in use.`, 'error');
+        }
+        if (btn && btn.isConnected) { btn.disabled = false; btn.lastChild.textContent = ' Refresh list'; }
+        await checkCpsaGround();
+    };
     const groundKey = (t) => String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ')
         .replace(/\b(the|shooting|school|grounds?|clay|clays|pigeon|club|ltd|limited|centre|center|sporting)\b/g, ' ').replace(/\s+/g, ' ').trim();
     function matchCpsaGround(typed, items) {
@@ -797,11 +864,15 @@
     }
     async function checkCpsaGround() {
         const typed = (state.ground || '').trim();
-        if (!typed) return;
+        if (!typed || !state.registered) { showCpsaHint(null); return; }
         const items = await loadCpsaGrounds();
-        if (!items.length) return;                    // no list available: leave the name alone
+        if (!items.length) { showCpsaHint(null); return; }   // no list available: leave the name alone
         const hit = matchCpsaGround(typed, items);
-        if (!hit) { notify(`"${typed}" isn't in the CPSA grounds list. Check the spelling, or pick from the suggestions.`, 'error'); return; }
+        if (!hit) {
+            showCpsaHint(typed);   // the note under the field says so and offers Refresh list
+            return;
+        }
+        showCpsaHint(null);
         if (hit.name !== typed && (state.ground || '').trim() === typed) {
             state.ground = hit.name;
             document.getElementById('field-ground').value = hit.name;
@@ -812,7 +883,7 @@
     window.setRegistered = (on) => {
         if (on) state.registered = true; else delete state.registered;   // stored only when set
         render(); save();
-        if (on) loadCpsaGrounds().then(() => checkCpsaGround());
+        if (on) loadCpsaGrounds().then(() => checkCpsaGround()); else showCpsaHint(null);
     };
 
     window.updateStandCount = (c) => {
@@ -2299,6 +2370,7 @@
                             <input type="checkbox" id="field-registered" class="w-5 h-5 flex-shrink-0 accent-orange-500" onchange="setRegistered(this.checked)">
                             <span>Registered competition <span class="font-normal text-slate-500">(checks the ground against the CPSA grounds list)</span></span>
                         </label>
+                        <div id="cpsa-ground-hint" class="col-span-2 hidden flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"></div>
                         <p class="col-span-2 text-xs text-slate-500">Scores save automatically. Enter a ground or event name to keep this round in History.</p>
                     </div>
 
@@ -2708,6 +2780,8 @@
         document.getElementById('field-registered').checked = !!state.registered;
         document.getElementById('field-ground').setAttribute('list', state.registered ? 'cpsa-grounds' : '');
         if (state.registered) loadCpsaGrounds();
+        const cpsaHint = document.getElementById('cpsa-ground-hint');   // drop a stale "not in the list" note
+        if (cpsaHint && !cpsaHint.classList.contains('hidden') && (!state.registered || cpsaHint.dataset.ground !== (state.ground || '').trim())) showCpsaHint(null);
         document.getElementById('field-notes').value = state.notes || '';
         const wxEl = document.getElementById('weather-section');
         if (wxEl) wxEl.innerHTML = window.ClayWeather ? ClayWeather.sectionHtml(state.weather) : '';

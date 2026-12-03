@@ -24,6 +24,8 @@ You can remove `ADMIN_PASSWORD` from `.env` once you've signed in.
 
 - `./data` on the host is bind-mounted to `/data` in the container.
 - The database is `./data/clayscorer.db` (plus `-wal` / `-shm` files while running).
+- `./data/cpsa-grounds.json` is the server's copy of the CPSA grounds list (see below). Deleting it
+  just makes the server download it again.
 - **Backup:** stop the stack (`docker compose stop`) and copy the `data` folder, or while running
   use `sqlite3 data/clayscorer.db ".backup 'backup.db'"`.
 - The container runs as `PUID:PGID` (default `1000:1000`). That user must be able to write
@@ -72,6 +74,18 @@ Round notes › Weather looks up weather from [Open-Meteo](https://open-meteo.co
 user's browser (no key, nothing for the server to configure). **Use my location** only works when
 the app is served over https (or localhost); over plain http, users can still search for a place
 or type the weather in.
+
+## CPSA grounds list
+
+Ticking **Registered competition** checks the ground name against a list of UK clay grounds. The
+server downloads it from the [clayshooting.co.uk directory](https://www.clayshooting.co.uk/directory)
+at start-up when its copy is missing or a week old, and checks again every 6 hours, so it refreshes
+weekly. It keeps the copy in `./data/cpsa-grounds.json`. A failed download keeps the old list, and
+until the first download works the list bundled with the app is served.
+
+Phones keep their own copy and ask the server for it again once a week. When a ground isn't found,
+the page offers **Refresh list**, which makes the server download the directory again now (at most
+once every 10 minutes). Set `CPSA_GROUNDS_REFRESH=off` to stop the server downloading it at all.
 
 ## Scorecard photo import
 
@@ -143,3 +157,4 @@ The app's service worker picks up new versions when `CACHE_NAME` in `service_wor
 | `SCORECARD_MODEL` | `claude-opus-5-5` | Claude model used to read scorecards |
 | `PRESENTATION_MODEL` | `claude-sonnet-5-5` | Claude model for the deck's Write with AI |
 | `PRESENTATION_WRITES_PER_HOUR` | `30` | AI write-ups per user per hour |
+| `CPSA_GROUNDS_REFRESH` | on | `off` stops the weekly download of the CPSA grounds list |

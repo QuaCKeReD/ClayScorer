@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readScorecards, scorecardReaderAvailable, ScorecardError } from './scorecards.js';
 import { writePresentation, presentationWriterAvailable, PresentationError } from './presentation.js';
+import { createGrounds } from './grounds.js';
 
 const scrypt = promisify(scryptCb);
 const HERE = path.dirname(fileURLToPath(import.meta.url));
@@ -42,6 +43,7 @@ const MIN_PASSWORD = 8;
 
 await mkdir(DATA_DIR, { recursive: true });
 const db = new DatabaseSync(path.join(DATA_DIR, 'clayscorer.db'));
+const grounds = createGrounds({ appDir: APP_DIR, dataDir: DATA_DIR });
 db.exec(`
     PRAGMA journal_mode = WAL;
     PRAGMA foreign_keys = ON;
@@ -272,6 +274,16 @@ async function handleApi(req, res, url) {
         // Sign out every other device that knew the old password.
         q.deleteUserSessionsExcept.run(user.id, sha256(sessionToken(req)));
         return sendJson(res, 200, { ok: true });
+    }
+
+    // --- CPSA grounds list (Registered competition lookup): read it, or ask for a fresh download ---
+    if (pathname === '/api/cpsa-grounds' && method === 'GET') {
+        const g = await grounds.load();
+        return sendJson(res, 200, { updatedAt: g.updatedAt, source: g.source, items: g.items });
+    }
+    if (pathname === '/api/cpsa-grounds/refresh' && method === 'POST') {
+        const r = await grounds.forceRefresh();
+        return sendJson(res, 200, { ok: r.ok, throttled: !!r.throttled, error: r.error, updatedAt: r.list.updatedAt, source: r.list.source, items: r.list.items });
     }
 
     // --- Scorecard photos: is reading available, and read a batch (signed-in users only) ---
@@ -512,6 +524,7 @@ async function bootstrapAdmin() {
 await bootstrapAdmin();
 q.purgeSessions.run(Date.now());
 setInterval(() => q.purgeSessions.run(Date.now()), 6 * 3600 * 1000).unref();
+if (process.env.CPSA_GROUNDS_REFRESH !== 'off') grounds.start();
 
 server.listen(PORT, () => console.log(`[clayscorer] Serving ${APP_DIR} on :${PORT}, data in ${DATA_DIR}`));
 
