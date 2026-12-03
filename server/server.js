@@ -341,7 +341,9 @@ async function handleApi(req, res, url) {
             if (!Array.isArray(regulars) || regulars.length > 200 || !Number.isFinite(updatedAt)) throw new HttpError(400, 'regulars (max 200) and updatedAt are required');
             const str = (v, n) => String(v ?? '').slice(0, n);
             const clean = regulars.filter(r => r && typeof r === 'object' && String(r.name || '').trim()).map(r => ({
-                id: str(r.id, 40), name: str(r.name, 40), cpsa: str(r.cpsa, 12), class: str(r.class, 4),
+                id: str(r.id, 40), name: str(r.name, 40), cpsa: str(r.cpsa, 12),
+                ...(r.class ? { class: str(r.class, 4) } : {}),   // legacy single class (fallback for every discipline)
+                ...(r.classes && typeof r.classes === 'object' ? { classes: Object.fromEntries([...DISCIPLINES].filter(d => r.classes[d]).map(d => [d, str(r.classes[d], 4)])) } : {}),
                 gun: str(r.gun, 60), cartridges: String(r.cartridges ?? '')   // no length limit (the request body limit still applies)
             }));
             const result = q.upsertRegulars.run(user.id, JSON.stringify(clean), Math.trunc(updatedAt));

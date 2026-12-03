@@ -82,9 +82,10 @@ Everything saves automatically; there's no Save button.
 Save the people you shoot with regularly so you don't have to type their details every time.
 
 - **Save a shooter:** tap the ☆ on their row in the squad. A filled gold star means they're saved. A half star means their details in this round differ from the saved ones; tap it to update the saved copy.
+- **Classes are per discipline.** CPSA classifications are separate for Sporting, Sportrap, Compak and Skeet, so each regular has four classes (ESP, STR, CSP, ESK). Adding a regular to a round uses their class for that page's discipline. Saving with the ☆ only updates the class for the discipline you're on, so a Skeet round never changes their Sporting class. A class you haven't set yet is U.
 - **Add a regular to a round:** pick them from **+ Add a regular shooter…** above the squad. Their name, CPSA no., class, gun and cartridges are filled in. They take the place of an untouched placeholder shooter ("Shooter 1" with no details or scores) if there is one; otherwise they're added as a new shooter. Anyone already in the squad is greyed out in the list.
 - **Turn an existing shooter into a regular:** tap the person-with-tick icon at the start of their second line and pick a regular. Their name, CPSA no., class, gun and cartridges change to the regular's, and **all their scores stay with them**. This is handy when someone was scored as "Shooter 2" or under a nickname.
-- **Edit or delete regulars:** tap **Regulars**. Changes there don't alter rounds you've already set up. Regulars are listed alphabetically there and in the dropdown.
+- **Edit or delete regulars:** tap **Regulars**. Each regular has a name, CPSA no., a class for each discipline (the current page's is highlighted in orange), and an optional gun and cartridges. Changes there don't alter rounds you've already set up. Regulars are listed alphabetically there and in the dropdown.
 - **Shared across disciplines:** the same list appears on all four discipline pages. When you're signed in it's also saved to your account and appears on your other devices. If you edit the list on two devices before they sync, the most recent edit wins.
 
 <img src="guide/regulars-squad.png" width="300" alt="Squad with the regular shooters list and stars">
@@ -272,7 +273,7 @@ The photos are sent to the Anthropic API (Claude) to be read. They aren't kept, 
 
 Each card then shows what was read:
 
-- **Shooter.** If the name on the card matches one of your [regular shooters](#regular-shooters), it is matched automatically and their CPSA number, class and gear are used. Matching ignores case and accepts initials ("P. Sargent" matches "Paul Sargent"). Change the match with the drop-down, or choose **New shooter** and type the name.
+- **Shooter.** If the name on the card matches one of your [regular shooters](#regular-shooters), it is matched automatically and their CPSA number, gear and class for the chosen discipline are used. Matching ignores case and accepts initials ("P. Sargent" matches "Paul Sargent"). Change the match with the drop-down, or choose **New shooter** and type the name.
 - **Clays.** Green **H** is a hit, red **M** is a miss and **·** is not shot. Tap a clay to change it: hit, then miss, then not shot.
 - **Doubtful marks** have an amber outline, with the reason under the stand, for example an overwritten mark. Check these against the photo.
 - **Written scores.** Each stand's count is compared with any score written on the card. A difference shows **✗ — check** in red. The total is compared the same way.

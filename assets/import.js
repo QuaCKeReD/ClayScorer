@@ -353,6 +353,10 @@
 
     // ---------------------------------------------------------------- create
 
+    // A regular's CPSA class for one discipline (classes are per discipline; a legacy single
+    // `class` is the fallback).
+    const regClass = (reg, disc) => { const c = reg?.classes?.[disc] || reg?.class; return CLASSES.includes(c) ? c : 'U'; };
+
     function createRound() {
         const d = disc();
         const cards = included().slice(0, MAX_SHOOTERS);
@@ -365,7 +369,7 @@
             const reg = c.regularId ? regById[c.regularId] : null;
             return {
                 name: reg ? reg.name : (c.newName.trim() || c.readName.trim() || `Shooter ${i + 1}`),
-                cpsa: reg?.cpsa || '', class: reg?.class && CLASSES.includes(reg.class) ? reg.class : 'U',
+                cpsa: reg?.cpsa || '', class: regClass(reg, d.id),
                 gun: reg?.gun || '', cartridges: reg?.cartridges || '',
                 stands: c.stands.map(s => s.marks.map(conv))
             };

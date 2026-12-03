@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-03 (CPSA grounds list from the server, weekly)';
+    const SCORER_BUILD = 'scorer 2026-12-03 (regulars: class per discipline)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -907,9 +907,11 @@
         render(); save();
     };
 
-    // ---- Regular shooters: a saved list (name, CPSA no., class, gear) shared by every
-    // discipline on this device, and synced per user by server-sync.js when signed in.
-    // Stored as { items, updatedAt }; the newest whole list wins when syncing.
+    // ---- Regular shooters: a saved list (name, CPSA no., class per discipline, gear) shared by
+    // every discipline on this device, and synced per user by server-sync.js when signed in.
+    // Stored as { items, updatedAt }; the newest whole list wins when syncing. CPSA classes are
+    // per discipline: `classes` = { sporting, sportrap, compak, skeet } (only those set); a legacy
+    // single `class` (older lists) is the fallback for any discipline without its own.
     const REGULARS_KEY = 'clayscorer:regulars';
     function readRegularsStore() {
         try {
@@ -930,13 +932,27 @@
     };
     const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
     const regularFields = (s) => ({ name: String(s.name || '').trim(), cpsa: s.cpsa || '', class: s.class || 'U', gun: s.gun || '', cartridges: s.cartridges || '' });
+    const CLASS_DISCIPLINES = [['sporting', 'ESP'], ['sportrap', 'STR'], ['compak', 'CSP'], ['skeet', 'ESK']];
+    // A regular's class for one discipline (this page's by default).
+    const regularClass = (reg, disc = D.id) => {
+        const c = reg?.classes?.[disc] || reg?.class;
+        return CLASSES.includes(c) ? c : 'U';
+    };
+    // Set one discipline's class, first spelling out a legacy single class for every discipline.
+    function setRegularClass(reg, disc, value) {
+        if (!reg.classes || typeof reg.classes !== 'object') reg.classes = {};
+        if (reg.class) { CLASS_DISCIPLINES.forEach(([id]) => { if (!reg.classes[id]) reg.classes[id] = regularClass(reg, id); }); delete reg.class; }
+        reg.classes[disc] = CLASSES.includes(value) ? value : 'U';
+    }
+    // A regular as a squad shooter on this page: their class is this discipline's.
+    const regularAsShooter = (reg) => regularFields({ ...reg, class: regularClass(reg) });
     const shooterHasScores = (id) => Object.values(state.hits[id] || {}).some(arr => (arr || []).some(h => h !== null && h !== undefined))
         || (state.optionHits?.[id]?.hit ?? null) !== null;
     // 'saved' = matches a regular exactly, 'changed' = a regular with this name differs, '' = not saved.
     function regularStatus(s) {
         const reg = readRegulars().find(x => sameName(x.name, s.name));
         if (!reg) return '';
-        const a = regularFields(s), b = regularFields(reg);
+        const a = regularFields(s), b = regularAsShooter(reg);
         return Object.keys(a).every(k => a[k] === b[k]) ? 'saved' : 'changed';
     }
 
@@ -945,8 +961,9 @@
         if (!s || !String(s.name || '').trim()) return;
         const items = readRegulars();
         const existing = items.find(x => sameName(x.name, s.name));
-        if (existing) Object.assign(existing, regularFields(s));
-        else items.push({ id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...regularFields(s) });
+        const { class: cls, ...f } = regularFields(s);   // the class is saved for this discipline only
+        if (existing) { Object.assign(existing, f); setRegularClass(existing, D.id, cls); }
+        else items.push({ id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, ...f, classes: { [D.id]: cls } });
         writeRegulars(items);
         render();
         notify(existing ? `Updated ${s.name.trim()} in your regular shooters.` : `Saved ${s.name.trim()} as a regular shooter.`, 'success');
@@ -968,7 +985,7 @@
     };
 
     function applyRegular(sh, reg) {
-        const f = regularFields(reg);
+        const f = regularAsShooter(reg);
         sh.name = f.name; sh.cpsa = f.cpsa; sh.class = f.class;
         if (f.gun) sh.gun = f.gun; else delete sh.gun;
         if (f.cartridges) sh.cartridges = f.cartridges; else delete sh.cartridges;
@@ -1003,13 +1020,16 @@
                         <div class="flex gap-2 items-center">
                             ${field(r, 'name', 'Name', 40)}
                             <input type="text" value="${escapeHtml(r.cpsa || '')}" maxlength="8" placeholder="CPSA no." aria-label="CPSA no." onchange="updateRegular('${r.id}', 'cpsa', this.value)" class="bg-white border border-slate-400 rounded-md px-2 py-1.5 text-sm w-24 flex-shrink-0">
-                            <select onchange="updateRegular('${r.id}', 'class', this.value)" aria-label="Class" class="bg-white border border-slate-400 rounded-md px-1 py-1.5 text-sm font-semibold w-16 flex-shrink-0">${CLASSES.map(c => `<option ${r.class === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
                             <button type="button" onclick="deleteRegular('${r.id}')" class="text-red-500 flex-shrink-0 w-8 h-8 flex items-center justify-center" aria-label="Delete ${escapeHtml(r.name || 'regular')}" title="Delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </div>
+                        <div class="grid grid-cols-4 gap-2">${CLASS_DISCIPLINES.map(([id, code]) => `<label class="flex items-center gap-1 min-w-0 text-xs font-bold ${id === D.id ? 'text-orange-700' : 'text-slate-600'}" title="CPSA class for ${code}">
+                            <span class="flex-shrink-0">${code}</span>
+                            <select onchange="updateRegular('${r.id}', 'class:${id}', this.value)" aria-label="${code} class" class="bg-white border ${id === D.id ? 'border-orange-400' : 'border-slate-400'} rounded-md px-1 py-1.5 text-sm font-semibold text-slate-900 w-full min-w-0">${CLASSES.map(c => `<option ${regularClass(r, id) === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
+                        </label>`).join('')}</div>
                         <div class="flex gap-2">${field(r, 'gun', 'Gun (optional)', 60)}${field(r, 'cartridges', 'Cartridges (optional)', 0)}</div>
                     </div>`).join('')}
                     <button type="button" onclick="addRegular()" class="${BTN_SMALL} bg-white text-slate-900 border-slate-400 w-full h-10">+ Add regular</button>
-                    <p class="text-xs text-slate-600">Saved on this device for every discipline${window.ClayScorerCloud?.isSignedIn?.() ? ', and synced to your account' : '. Sign in to sync them to your other devices'}. Changes here don't alter rounds you've already set up.</p>
+                    <p class="text-xs text-slate-600">Saved on this device for every discipline${window.ClayScorerCloud?.isSignedIn?.() ? ', and synced to your account' : '. Sign in to sync them to your other devices'}. Classes are per discipline (${CLASS_DISCIPLINES.find(([id]) => id === D.id)?.[1] || 'this one'} is used here). Changes here don't alter rounds you've already set up.</p>
                 </div>
             </div>`;
     }
@@ -1038,12 +1058,13 @@
         const items = readRegulars();
         const reg = items.find(x => x.id === id);
         if (!reg) return;
-        reg[key] = key === 'class' ? value : String(value || '').trim();
+        if (key.startsWith('class:')) setRegularClass(reg, key.slice(6), value);
+        else reg[key] = String(value || '').trim();
         writeRegulars(items);
     };
     window.addRegular = () => {
         const items = readRegulars();
-        items.push({ id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: '', cpsa: '', class: 'U', gun: '', cartridges: '' });
+        items.push({ id: `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`, name: '', cpsa: '', classes: {}, gun: '', cartridges: '' });
         writeRegulars(items);
         renderRegularsDialog();
         const inputs = document.querySelectorAll('#regulars-dialog input[aria-label="Name"]');
