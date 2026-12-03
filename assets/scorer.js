@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-03 (regulars: class per discipline)';
+    const SCORER_BUILD = 'scorer 2026-12-03 (regular star follows shooter edits)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -956,6 +956,21 @@
         return Object.keys(a).every(k => a[k] === b[k]) ? 'saved' : 'changed';
     }
 
+    // The squad row's ☆: filled = saved as a regular, half = a regular with this name differs.
+    function regularStarHtml(s, i) {
+        const st = regularStatus(s);
+        const label = st === 'saved' ? 'Saved as a regular shooter' : (st === 'changed' ? 'Update regular shooter with these details' : 'Save as a regular shooter');
+        return `<button id="regular-star-${i}" onclick="saveShooterAsRegular(${i})" class="flex justify-center items-center h-8 ${st ? 'text-amber-500' : 'text-slate-400'}" aria-label="${label}: ${escapeHtml(s.name)}" title="${label}"><i data-lucide="${st === 'changed' ? 'star-half' : 'star'}" class="w-5 h-5 ${st === 'saved' ? 'fill-amber-400' : ''}"></i></button>`;
+    }
+    // Refresh one row's star in place (a full render would take focus from the next field).
+    function refreshRegularStar(i) {
+        const el = document.getElementById(`regular-star-${i}`);
+        const s = state.shooters[i];
+        if (!el || !s) return;
+        el.outerHTML = regularStarHtml(s, i);
+        if (window.lucide) lucide.createIcons();
+    }
+
     window.saveShooterAsRegular = (idx) => {
         const s = state.shooters[idx];
         if (!s || !String(s.name || '').trim()) return;
@@ -1114,7 +1129,7 @@
         if (GEAR_FIELDS.includes(field) && !String(value || '').trim()) delete state.shooters[idx][field];
         else state.shooters[idx][field] = GEAR_FIELDS.includes(field) ? String(value).trim() : value;
         save();
-        if (field === 'name') render();
+        if (field === 'name') render(); else refreshRegularStar(idx);
     };
 
     function ensureHitsArray(shId, stand) {
@@ -2881,11 +2896,7 @@
                     <input type="text" value="${escapeHtml(s.gun || '')}" maxlength="40" placeholder="Gun (optional)" aria-label="Shooter ${i + 1} gun" onchange="updateShooter(${i}, 'gun', this.value)" class="bg-white border border-slate-300 rounded-md px-2 py-1.5 text-sm w-full min-w-0">
                     <input type="text" value="${escapeHtml(s.cartridges || '')}" placeholder="Cartridges (optional)" aria-label="Shooter ${i + 1} cartridges" onchange="updateShooter(${i}, 'cartridges', this.value)" class="bg-white border border-slate-300 rounded-md px-2 py-1.5 text-sm w-full min-w-0">
                 </div>
-                ${(() => {
-                    const st = regularStatus(s);
-                    const label = st === 'saved' ? 'Saved as a regular shooter' : (st === 'changed' ? 'Update regular shooter with these details' : 'Save as a regular shooter');
-                    return `<button onclick="saveShooterAsRegular(${i})" class="flex justify-center items-center h-8 ${st ? 'text-amber-500' : 'text-slate-400'}" aria-label="${label}: ${escapeHtml(s.name)}" title="${label}"><i data-lucide="${st === 'changed' ? 'star-half' : 'star'}" class="w-5 h-5 ${st === 'saved' ? 'fill-amber-400' : ''}"></i></button>`;
-                })()}`;
+                ${regularStarHtml(s, i)}`;
             list.appendChild(div);
         });
 
