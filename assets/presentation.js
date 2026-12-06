@@ -836,7 +836,9 @@
     // ---------------------------------------------------------------- slides
 
     const chip = (s) => `<span class="dk-chip" style="background:${s.colour}"></span>`;
-    const who = (s) => `${chip(s)}${esc(s.name)}`;
+    // The colour dot only appears on slides with a chart, where it matches the shooter's line or bars.
+    const who = (s) => esc(s.name);
+    const whoDot = (s) => `${chip(s)}${esc(s.name)}`;
     // "#19 · Class B" style line from a shooter's CPSA number and class.
     const idLine = (s) => [s.cpsa && `#${s.cpsa}`, s.cls && (/^(b\/?o|birds)/i.test(s.cls) ? s.cls : `Class ${s.cls}`)].filter(Boolean).join(' · ');
     // Stands a shooter shot completely and hit every clay on.
@@ -1043,7 +1045,7 @@
                     <div class="dk-hd">Shooter</div>
                     ${m.milestones.map(ms => `<div class="dk-hd dk-c">After ${ms.k}</div>`).join('')}
                     <div class="dk-hd dk-c">Full card (${full})</div>
-                    ${m.shooters.map(s => `<div class="dk-strong dk-nowrap dk-clip">${who(s)}</div>${m.milestones.map(ms => {
+                    ${m.shooters.map(s => `<div class="dk-strong dk-nowrap dk-clip">${msChart ? whoDot(s) : who(s)}</div>${m.milestones.map(ms => {
                         const row = ms.rows[s.k]; const lead = ms.leaders.includes(s);
                         return `<div class="dk-c dk-nowrap ${lead ? 'dk-lead' : ''}">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`;
                     }).join('')}<div class="dk-c">${s.hits}/${s.shot} · ${fmtPct(s.rate)}</div>`).join('')}
@@ -1141,6 +1143,14 @@
                 const cols = group.length <= 2 || group.length === 4 ? 2 : 3;
                 const rowsN = Math.ceil(group.length / cols);
                 const cw = cols === 2 ? 820 : 530;
+                // The whole name on one line: shrink it (34px → 26px), then try "A. Surname", then the surname.
+                const profName = (s, cw) => {
+                    const room = cw - 48 - 36 - 14 - (String(s.hits).length * 28 + (String(s.shot).length + 1) * 15 + 4);
+                    const w = String(s.name).trim().split(/\s+/);
+                    const tries = [s.name, ...(w.length > 1 ? [`${w[0].charAt(0)}. ${w.slice(1).join(' ')}`, w.slice(1).join(' ')] : [])];
+                    for (const t of tries) for (const fs of [34, 30, 26]) if (t.length * fs * 0.5 <= room) return `<span class="dk-prof-name dk-line" style="font-size:${fs}px">${chip(s)}${esc(t)}</span>`;
+                    return `<span class="dk-prof-name dk-line" style="font-size:26px">${chip(s)}${esc(tries[tries.length - 1])}</span>`;
+                };
                 add(pi % 2 ? 'dk-alt' : '', `
                     <h2 class="dk-h">Shooter profiles${pages.length > 1 ? ` <span class="dk-dim">(${pi + 1}/${pages.length})</span>` : ''}</h2>
                     <div class="dk-legend dk-prof-legend"><span><i style="background:#16a34a"></i>Clean ${SL.toLowerCase()}</span><span><i style="background:linear-gradient(90deg, ${BLUES[0]}, ${BLUES[BLUES.length - 1]})"></i>At or above squad average (darker = higher)</span><span><i style="background:#dc2626"></i>Below squad average</span><span><i class="dk-dash"></i>Squad average (${fmtPct(avg)})</span>${simKey(m)}</div>
@@ -1149,7 +1159,7 @@
                             const clean = cleanStands(m, s);
                             const [f, b] = halves(s);
                             return `<div class="dk-profile">
-                                <div class="dk-prof-head"><span class="dk-prof-name dk-line">${who(s)}</span><span class="dk-prof-score">${s.hits}<span class="dk-dim">/${s.shot}</span></span></div>
+                                <div class="dk-prof-head">${profName(s, cw)}<span class="dk-prof-score">${s.hits}<span class="dk-dim">/${s.shot}</span></span></div>
                                 ${columnChart({ values: s.standPcts, labels: m.stands.map(st => st.id), fills: m.stands.map((_, si) => fill(s, si)), w: cw - 48, h: rowsN > 1 ? 100 : cols === 2 ? 200 : 200, avg, labelSize: m.nStands > 13 ? 18 : 22, gapRatio: 0.18, circled: simIdx(m) })}
                                 <div class="dk-prof-stats">
                                     <div><span class="dk-dim">Longest run</span><strong>${s.hitStreak.len}</strong><span class="dk-dim">${s.hitStreak.len ? esc(`${SL === 'Station' ? 'Stn' : 'St'} ${shortPos(m, s.hitStreak.from)} → ${shortPos(m, s.hitStreak.to)}`) : '&nbsp;'}</span></div>
@@ -1291,8 +1301,8 @@
             const longestName = Math.max(...m.shooters.map(s => String(s.name).length));
             const storyOne = m.shooters.length <= 4;                 // small squads: one column, full width
             const colPx = storyOne ? 760 : 372;
-            const storyFont = m.shooters.length > 6 || (longestName + tailMax.length) * 28 * 0.48 + 36 > colPx ? 24 : 28;
-            const fits = (t) => t.length * storyFont * 0.48 + 36 <= colPx;
+            const storyFont = m.shooters.length > 6 || (longestName + tailMax.length) * 28 * 0.48 + 8 > colPx ? 24 : 28;
+            const fits = (t) => t.length * storyFont * 0.48 + 8 <= colPx;
             const storyName = (name, tail) => {
                 const w = String(name).trim().split(/\s+/);
                 const tries = [name, ...(w.length > 1 ? [`${w[0].charAt(0)}. ${w.slice(1).join(' ')}`, w.slice(1).join(' ')] : [])];
@@ -1301,7 +1311,7 @@
             const card = (label, si, gag, cls) => `<div class="dk-story ${cls}">
                 <div class="dk-story-label">${label}</div>
                 <div class="dk-story-title">${esc(m.standName(si))} · squad ${fmtPct(m.squad.perStand[si].rate)}</div>
-                <div class="dk-story-list">${m.shooters.filter(s => s.perStand[si].shot).map(s => { const tail = ` ${s.perStand[si].hits}/${s.perStand[si].shot} · ${fmtPct(s.standPcts[si])}`; return `<div class="dk-line">${chip(s)}${esc(storyName(s.name, tail))}${tail}</div>`; }).join('')}</div>
+                <div class="dk-story-list">${m.shooters.filter(s => s.perStand[si].shot).map(s => { const tail = ` ${s.perStand[si].hits}/${s.perStand[si].shot} · ${fmtPct(s.standPcts[si])}`; return `<div class="dk-line">${esc(storyName(s.name, tail))}${tail}</div>`; }).join('')}</div>
                 <div class="dk-roast">${esc(gag)}</div></div>`;
             const c = m.contrast;
             const cl = callouts.find(x => x.cls === 'blue');
@@ -1963,6 +1973,11 @@
         const host = document.createElement('div');
         host.style.cssText = `position:fixed; left:0; top:0; width:${W}px; height:${H}px; z-index:-1; overflow:hidden;`;
         document.body.appendChild(host);
+        // html2canvas finds each font's baseline from an inline <img> it adds to the page; Tailwind's
+        // preflight makes images block-level, which puts every line of text ~15px too low (clipped names).
+        const fix = document.createElement('style');
+        fix.textContent = 'body > div > img { display: inline !important; vertical-align: baseline !important; }';
+        document.head.appendChild(fix);
         try {
             if (document.fonts?.load) await Promise.all(["700 40px 'Oswald'", "600 40px 'Oswald'", "400 24px 'DM Sans'", "700 24px 'DM Sans'"].map(f => document.fonts.load(f)));
             const slides = fitSlides(buildSlides(m, title), title);
@@ -1978,7 +1993,7 @@
             console.error(e);
             bridge.notify('Could not create the presentation PDF.', 'error');
         } finally {
-            host.remove();
+            host.remove(); fix.remove();
             if (btn) { btn.disabled = false; btn.textContent = label; }
         }
     }
