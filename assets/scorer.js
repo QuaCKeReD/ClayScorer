@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (Compak 6 traps)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (sim pairs, manual clay fields)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -93,6 +93,8 @@
         { key: 'clayVisibility', label: 'Clay face amount' },
         { key: 'colour', label: 'Colour' }
     ];
+    // Fields a presentation's defaults may fill ('direction' = its Away/Towards half).
+    const CLAY_MANUAL_KEYS = ['direction', 'starting', 'travelling', 'clayFace', 'clayVisibility'];
     // Older rounds stored the misspelt 'Batue'.
     const LEGACY_PRESENTATION = { Batue: 'Battue' };
 
@@ -193,6 +195,8 @@
                 clayFace: item.clayFace || '',
                 clayVisibility: item.clayVisibility || '',
                 colour: item.colour || '',
+                // Fields the user picked themselves (a presentation's defaults leave them alone); only once set.
+                ...(Array.isArray(item.manual) && item.manual.length ? { manual: item.manual.filter(k => CLAY_MANUAL_KEYS.includes(k)) } : {}),
                 // Only present once set, so rounds saved before distance existed don't
                 // change shape on load (which sync would treat as an edit).
                 ...(CLAY_META_OPTIONS.distance.includes(item.distance) ? { distance: item.distance } : {})
@@ -1246,6 +1250,14 @@
         render(); save();
     };
 
+    // English Sporting: a stand's pairs are on report (default) or simultaneous; stored only when sim.
+    window.setSimPairs = (on) => {
+        if (state.isLocked || D.fixedStands) return;
+        const st = state.stands[state.activeIdx];
+        if (on) st.simPairs = true; else delete st.simPairs;
+        render(); save();
+    };
+
     window.setExtraClay = () => {
         if (state.isLocked || !D.editable.extraClay) return;
         const st = state.stands[state.activeIdx];
@@ -1280,6 +1292,11 @@
         if (!meta) return;
         const fresh = isClayMetaEmpty(meta);
         if (fresh) Object.assign(meta, CLAY_META_DEFAULTS);
+        const prevType = meta.presentation;
+        // Anything but the presentation itself is a manual choice (direction: only its Away/Towards half).
+        if (key !== 'presentation' && CLAY_MANUAL_KEYS.includes(key) && (key !== 'direction' || ['Away', 'Towards'].includes(opt))) {
+            meta.manual = [...new Set([...(meta.manual || []), key])];
+        }
         if (key === 'direction') {
             const set = new Set(meta.direction || []);
             const group = CLAY_META_FIELDS.find(f => f.key === 'direction').groups.find(g => g.includes(opt)) || [opt];
@@ -1294,8 +1311,20 @@
         }
         if (key === 'presentation' && CLAY_PRESENTATION_DEFAULTS[meta.presentation]) {
             const { depth, ...rest } = CLAY_PRESENTATION_DEFAULTS[meta.presentation];
-            Object.assign(meta, rest);
-            if (depth) meta.direction = CLAY_META_OPTIONS.direction.filter(v => v === depth || ((meta.direction || []).includes(v) && (v === 'LR' || v === 'RL')));
+            const oldDefaults = CLAY_PRESENTATION_DEFAULTS[prevType] || {};
+            const curDepth = ['Away', 'Towards'].find(d => (meta.direction || []).includes(d)) || '';
+            // A field is left alone once the user picked it. Rounds from before that was tracked:
+            // only fields that are empty or still hold a default get the new type's value.
+            const mayFill = (k, cur) => (Array.isArray(meta.manual)
+                ? !meta.manual.includes(k)
+                : (!cur || cur === CLAY_META_DEFAULTS[k] || cur === oldDefaults[k === 'direction' ? 'depth' : k]));
+            const faceKept = !mayFill('clayFace', meta.clayFace);
+            Object.entries(rest).forEach(([k, v]) => {
+                if (k === 'clayVisibility' && v === '' && faceKept) return;   // edge-on only clears the amount with the face
+                if (mayFill(k, meta[k])) meta[k] = v;
+            });
+            if (meta.clayFace === 'Edge' && !(meta.manual || []).includes('clayVisibility')) meta.clayVisibility = '';
+            if (depth && mayFill('direction', curDepth)) meta.direction = CLAY_META_OPTIONS.direction.filter(v => v === depth || ((meta.direction || []).includes(v) && (v === 'LR' || v === 'RL')));
         }
         if (key === 'distance' && !meta.distance) delete meta.distance;
         // An edge-on clay shows no face, so the face amount doesn't apply.
@@ -1581,7 +1610,7 @@
         csv += `Ground,${q(state.ground)}\n`;
         csv += `Event,${q(state.event)}\n`;
         if (state.weather?.entries?.length) csv += `Weather,${q(JSON.stringify(state.weather))}\n`;
-        csv += `${HAS_PRESENTATION_MAP ? 'Rounds' : 'Stands'},${state.stands.map(s => `${s.targets}${s.extraClay ? '+1' : ''}`).join(',')}\n`;
+        csv += `${HAS_PRESENTATION_MAP ? 'Rounds' : 'Stands'},${state.stands.map(s => `${s.targets}${s.simPairs ? 's' : ''}${s.extraClay ? '+1' : ''}`).join(',')}\n`;
         if (OPTION) csv += `Option Target,${q(OPTION.label || 'OPT')}\n`;
         // Only emit the Descriptions line if any stand actually has one — keeps the CSV
         // tidy for rounds that never used the field.
@@ -1655,8 +1684,8 @@
             else if (key === 'Weather') { try { meta.weather = JSON.parse(rest[0]); } catch (e) {} }
             else if (key === 'Stands' || key === 'Rounds') {
                 stands = rest.filter(spec => spec !== '' || rest.length === 1).map(spec => {
-                    const m = String(spec).match(/^(\d+)(\+1)?$/);
-                    return m ? { targets: parseInt(m[1], 10), extraClay: !!m[2] } : null;
+                    const m = String(spec).match(/^(\d+)(s)?(\+1)?$/i);   // "6s+1" = 3 sim pairs + 1
+                    return m ? { targets: parseInt(m[1], 10), extraClay: !!m[3], ...(m[2] ? { simPairs: true } : {}) } : null;
                 }).filter(Boolean);
             }
             else if (key === 'Descriptions') {
@@ -1786,6 +1815,7 @@
                 id: s.id,
                 targets: fixed?.targets ?? s.targets,
                 extraClay: fixed ? !!fixed.extraClay : !!s.extraClay,
+                ...(!fixed && s.simPairs ? { simPairs: true } : {}),
                 description: HAS_STAND_DESCRIPTIONS ? (s.description || '') : '',
                 ...(s.presentationCount ? { presentationCount: s.presentationCount } : {}),
                 clayMeta: normalizeClayMeta(s.clayMeta, presentationCountForStand({ ...(fixed || s), ...(s.presentationCount ? { presentationCount: s.presentationCount } : {}), extraClay: fixed ? !!fixed.extraClay : !!s.extraClay })),
@@ -2063,7 +2093,7 @@
         state.stands.forEach(st => {
             const total = standTargets(st);
             const pairCount = Math.ceil(total / 2);
-            h += `<th colspan="${pairCount}" style="vertical-align:middle; height:${headH}; ${standHeaderBorder}"><div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 0;"><div style="font-weight:900;">${many ? '' : `${abbr} `}${st.id}${st.extraClay ? '+1' : ''}</div></div></th>`;
+            h += `<th colspan="${pairCount}" style="vertical-align:middle; height:${headH}; ${standHeaderBorder}"><div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 0;"><div style="font-weight:900;">${many ? '' : `${abbr} `}${st.id}${st.extraClay ? '+1' : ''}</div>${st.simPairs ? `<div style="font-size:0.75em; font-weight:700;">SIM</div>` : ''}</div></th>`;
         });
         if (OPTION) {
             h += `<th style="vertical-align:middle; border-left:${blockBorder} !important; border-right:${blockBorder} !important; ${headerBottomBorder}" rowspan="2"><div class="cell-center">${escapeHtml(OPTION.label || 'OPT')}</div></th>`;
@@ -2125,7 +2155,7 @@
                { title: `${PHYSICAL_STAND_LABEL} menus`, lines: state.stands.filter(x => standMenuText(x)).map(x => `${PHYSICAL_STAND_LABEL} ${x.id}: ${standMenuText(x)}`) }]
                 .filter(b => b.lines.length)
             : state.stands
-                .map(st => ({ title: `${ROUND_LABEL} ${st.id}${st.extraClay ? ' (+1)' : ''}`, lines: standPresentationLines(st) }))
+                .map(st => ({ title: `${ROUND_LABEL} ${st.id}${st.extraClay ? ' (+1)' : ''}${st.simPairs ? ' · sim pairs' : ''}`, lines: standPresentationLines(st) }))
                 .filter(b => b.lines.length);
         if (!blocks.length) return '';
         const ground = escapeHtml(state.ground || 'N/A');
@@ -2830,6 +2860,13 @@
                 </button>
             </div>`;
         }
+        if (!D.fixedStands) {
+            const seg = (on, label, val) => `<button onclick="setSimPairs(${val})" aria-pressed="${on}" class="flex-1 h-9 rounded-lg text-sm font-bold ${on ? 'bg-orange-500 text-white ring-2 ring-white' : 'bg-slate-600 text-white'}">${label}</button>`;
+            html += `<div class="bg-slate-500 px-2 pb-2 no-print">
+                <div class="text-[11px] font-semibold text-white mb-1">Pairs thrown</div>
+                <div class="flex gap-1">${seg(!st.simPairs, 'On report', false)}${seg(!!st.simPairs, 'Sim pairs', true)}</div>
+            </div>`;
+        }
         el.innerHTML = html;
     }
 
@@ -3234,7 +3271,7 @@
                 // Caption above each stack says what's being thrown: a pair number, the +1, or the STR/CSP format.
                 const caption = HAS_PRESENTATION_MAP
                     ? formatCaption[standFormatMap[shotIdxs[0]] || 'single']
-                    : (isExtra ? '+1 single' : (st.labels ? '' : `Pair ${pairNo}`));
+                    : (isExtra ? '+1 single' : (st.labels ? '' : `${st.simPairs ? 'Sim pair' : 'Pair'} ${pairNo}`));
                 const scoreBtn = (idx, val) => {
                     const selected = hits[idx] === val;
                     return `<button onclick="toggleHit(${s.id},${st.id},${idx},${val})" aria-pressed="${selected}" aria-label="${escapeHtml(s.name)}, target ${idx + 1}, ${val ? 'hit' : 'miss'}" class="${scoreBtnClass(selected, val)}">${val ? 'H' : 'M'}</button>`;
@@ -3381,7 +3418,8 @@
             const kindOf = (stand, formatMap, group) => {
                 if (group.length === 2) {
                     if (HAS_PRESENTATION_MAP) return formatMap[group[0]] === 'sim' ? 'sim pair' : 'report pair';
-                    return stand.labels ? 'double' : 'pair';
+                    if (stand.labels) return 'double';
+                    return stand.simPairs ? 'sim pair' : 'report pair';
                 }
                 if (!D.fixedStands && stand.extraClay && group[0] === standTargets(stand) - 1) return '+1 single';
                 return 'single';

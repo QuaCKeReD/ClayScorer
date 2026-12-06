@@ -123,7 +123,7 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 ### English Sporting (ESP)
 
-On each stand, under **Pairs on this stand**, choose 2–6 pairs. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline.
+On each stand, under **Pairs on this stand**, choose 2–6 pairs. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
 
 ### Sportrap (STR) and Compak (CSP)
 
@@ -198,7 +198,7 @@ Tap a clay to open its description window:
   | Rabbue | Starting Low, travelling Level, Edge |
   | Crosser, Rabbit | Nothing extra |
 
-  Away/Towards replaces only that half of Direction; L → R / R → L is kept.
+  Away/Towards replaces only that half of Direction; L → R / R → L is kept. Anything you've picked yourself on that clay is left alone when you choose or change the presentation; only the other fields change.
 - **Clearing a choice.** Tap a selected option again to clear it.
 - **Closing.** Tap **Done**, tap outside the window, or press Escape.
 
