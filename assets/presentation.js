@@ -1351,12 +1351,24 @@
             const nChecks = m.shooters.length * m.nStands, nOk = sum(checks.map(r => r.filter(Boolean).length));
             const totalsOk = m.shooters.every(s => s.seq.filter(e => e.hit).length === s.hits && (s.cumulative[s.cumulative.length - 1] || 0) === s.hits);
             const maxMarks = Math.max(...m.stands.map((st, si) => Math.max(st.targets, ...m.shooters.map(s => marksFor(s, si).length))));
-            // A shooter's column is as wide as their marks or their name (Oswald caps ≈ 15px a character).
-            const nameW = Math.max(...m.shooters.map(s => String(s.name).length * 15.5));
-            const colW = Math.max(maxMarks * 19 + Math.ceil(maxMarks / 2) * 6, nameW) + 80;
-            const fitShooters = Math.max(1, Math.min(6, Math.floor((1728 - 130) / colW)));
-            const perShooters = Math.ceil(m.shooters.length / Math.ceil(m.shooters.length / fitShooters));   // balanced pages
-            const rowsPer = Math.ceil(m.nStands / Math.ceil(m.nStands / 15));   // up to 15 stands a page, balanced
+            // Layout at scale f (1 = 24px text, 19px marks, ~31px rows). A shooter takes their marks or their
+            // name (Oswald caps ≈ 15.5px a character), plus padding and the total; Stand + Birds take ~170px.
+            // Names wrap onto two lines in the header, so only their longest word has to fit (Oswald caps ≈ 13px).
+            const longWord = Math.max(...m.shooters.flatMap(s => String(s.name).split(/[\s-]+/).map(w => w.length)));
+            // Marks cell: marks + pair gaps + 24px padding; total cell ("6 ✓") ≈ 50px at full size + 24px padding.
+            const shooterW = (f) => Math.max(maxMarks * 19 * f + (Math.ceil(maxMarks / 2) - 1) * 6 * f, longWord * 13 * f) + 24 + 50 * f + 24;
+            const fitAt = (f) => Math.max(1, Math.min(8, Math.floor((1728 - 175 * f) / shooterW(f))));
+            // Fewest pages first: up to 20 stands and as many shooters as fit at normal size, balanced.
+            const stPagesN = Math.ceil(m.nStands / 20);
+            const rowsPer = Math.ceil(m.nStands / stPagesN);
+            // (down to 85% size when that saves a page)
+            const shPagesN = Math.ceil(m.shooters.length / fitAt(0.85));
+            const perShooters = Math.ceil(m.shooters.length / shPagesN);
+            // Then grow the text to fill the space: rows share ~690px, and the page count must not change.
+            // Header names may take two lines (or three, split at a hyphen).
+            const headLines = Math.max(...m.shooters.map(s => String(s.name).split(/[\s-]+/).length));
+            let ck = Math.min(1.45, Math.max(0.85, 680 / ((rowsPer + 1.6 + Math.min(3, headLines)) * 31)));
+            while (ck > 0.85 && fitAt(ck) < perShooters) ck = Math.round((ck - 0.05) * 100) / 100;
             const shPages = [], stPages = [];
             for (let i = 0; i < m.shooters.length; i += perShooters) shPages.push(m.shooters.slice(i, i + perShooters));
             for (let i = 0; i < m.nStands; i += rowsPer) stPages.push(m.stands.map((_, k) => k).slice(i, i + rowsPer));
@@ -1365,15 +1377,16 @@
             stPages.forEach((sts, sp) => shPages.forEach(group => {
                 page++;
                 const lastRows = sp === stPages.length - 1;
-                const cols = `max-content max-content repeat(${group.length}, max-content max-content) 1fr`;
+                // Shooters share the spare width; marks start at the left of each block.
+                const cols = `max-content max-content repeat(${group.length}, minmax(min-content, 1fr) max-content)`;
                 const anySim = group.some(s => sts.some(si => marksFor(s, si).some(x => x.sim)));
                 add('dk-alt', `
                     <h2 class="dk-h">Score check${nPages > 1 ? ` <span class="dk-dim">(${page}/${nPages})</span>` : ''}</h2>
                     <div class="dk-sub">Every mark as scored (/ = hit, O = miss, · = not shot${anySim ? ', underlined = sim pair' : ''}${sts.some(si => m.stands[si].sim) ? `, ringed ${SL.toLowerCase()} = sim pairs` : ''}) against each ${SL.toLowerCase()} total. ${nChecks} ${SL.toLowerCase()} totals checked: ${nOk === nChecks ? `all ${nChecks} match` : `${nOk} match, ${nChecks - nOk} don't`}.</div>
-                    <div class="dk-check" style="grid-template-columns:${cols}">
-                        <div class="dk-hd">${SL}</div><div class="dk-hd dk-c">Birds</div>${group.map(s => `<div class="dk-hd dk-check-name dk-check-sep">${esc(s.name)}</div><div class="dk-hd"></div>`).join('')}<div class="dk-hd"></div>
-                        ${sts.map(si => `<div class="dk-strong"><span class="dk-sim-ring${m.stands[si].sim ? '' : ' dk-ring-off'}">${esc(m.stands[si].id)}</span></div><div class="dk-c dk-dim">${m.stands[si].targets}</div>${group.map(s => `<div class="dk-marks dk-check-sep">${markHtml(marksFor(s, si))}</div><div class="dk-check-tot">${s.perStand[si].hits} <span class="${checks[s.k][si] ? 'dk-good' : 'dk-bad'}">${checks[s.k][si] ? '✓' : '✗'}</span></div>`).join('')}<div></div>`).join('')}
-                        ${lastRows ? `<div class="dk-strong dk-check-total">Total</div><div class="dk-check-total"></div>${group.map(s => `<div class="dk-check-total dk-check-sep"></div><div class="dk-check-total dk-strong">${s.hits}</div>`).join('')}<div class="dk-check-total"></div>` : ''}
+                    <div class="dk-check" style="grid-template-columns:${cols};--ck:${ck};--ckrow:${Math.min(56, Math.floor(600 / (sts.length + 1)))}px">
+                        <div class="dk-hd">${SL}</div><div class="dk-hd dk-c">Birds</div>${group.map(s => `<div class="dk-hd dk-check-name dk-check-sep">${esc(s.name)}</div><div class="dk-hd"></div>`).join('')}
+                        ${sts.map(si => `<div class="dk-strong"><span class="dk-sim-ring${m.stands[si].sim ? '' : ' dk-ring-off'}">${esc(m.stands[si].id)}</span></div><div class="dk-c dk-dim">${m.stands[si].targets}</div>${group.map(s => `<div class="dk-marks dk-check-sep">${markHtml(marksFor(s, si))}</div><div class="dk-check-tot">${s.perStand[si].hits} <span class="${checks[s.k][si] ? 'dk-good' : 'dk-bad'}">${checks[s.k][si] ? '✓' : '✗'}</span></div>`).join('')}`).join('')}
+                        ${lastRows ? `<div class="dk-strong dk-check-total">Total</div><div class="dk-check-total"></div>${group.map(s => `<div class="dk-check-total dk-check-sep"></div><div class="dk-check-total dk-strong">${s.hits}</div>`).join('')}` : ''}
                     </div>
                     <div class="dk-footnote">Totals cross-checked three ways (${SL.toLowerCase()} sums, clay-by-clay count, running total): ${totalsOk ? 'all agree ✓' : 'mismatch found ✗'}. Squad ${m.squad.hits} = ${m.shooters.map(s => s.hits).join(' + ')}.${incomplete.length ? ` Not shot: ${esc(joinNames(incomplete.map(s => `${s.name} (${s.unshot})`)))}, left out of every rate.` : ''}${D.optionLabel ? ' The option target is shown last on the station it was taken.' : ''}</div>`,
                     group.map(s => `${s.name}: ` + sts.map(si => `${m.stands[si].id} ${marksFor(s, si).map(x => (x.h === null ? '.' : x.h ? '/' : 'O')).join('')} = ${s.perStand[si].hits}`).join('; ')).join('\n')
@@ -1592,20 +1605,21 @@
         .dk-prof-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 24px; margin-top: 8px; line-height: 1.2; }
         .dk-prof-stats > div { display: flex; flex-direction: column; min-width: 0; } .dk-prof-stats strong { font-size: 34px; line-height: 1.1; } .dk-prof-stats .dk-dim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         /* Score check */
-        .dk-check { display: grid; font-size: 24px; column-gap: 0; }
+        .dk-check { display: grid; font-size: calc(24px * var(--ck, 1)); column-gap: 0; }
         .dk-check > div { padding: 0 10px; line-height: 1.2; border-bottom: 1px solid #dde1e7; display: flex; align-items: center; white-space: nowrap; }
-        .dk-check > .dk-hd { font-size: 24px; padding-bottom: 6px; }
-        .dk-marks { font-weight: 700; letter-spacing: 0; padding-left: 22px !important; }
+        .dk-check > .dk-hd { font-size: calc(24px * var(--ck, 1)); padding-bottom: 6px; }
+        .dk-marks { font-weight: 700; letter-spacing: 0; padding-left: 14px !important; }
+        .dk-check > div:not(.dk-hd) { min-height: var(--ckrow, 0); }
         .dk-sim-ring { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; padding: 0 0.3em; border: 3px solid #f97316; border-radius: 999px; line-height: 1; }
         .dk-ring-off { border-color: transparent; }
         .dk-check .dk-sim-ring { height: 1.3em; min-width: 1.3em; padding: 0 0.2em; border-width: 2.5px; box-sizing: border-box; }
         .dk-sim-key { white-space: nowrap; color: #475569; } .dk-sim-key .dk-sim-ring { font-size: 0.75em; height: 1.4em; min-width: 1.4em; border-width: 2px; margin-right: 4px; color: #1e293b; vertical-align: 0.1em; }
-        .dk-mk { display: inline-block; width: 19px; text-align: center; border-bottom: 4px solid transparent; } .dk-mk-sim { border-bottom-color: #f97316; } .dk-mk-gap { margin-left: 6px; }
+        .dk-mk { display: inline-block; width: calc(19px * var(--ck, 1)); text-align: center; border-bottom: 4px solid transparent; } .dk-mk-sim { border-bottom-color: #f97316; } .dk-mk-gap { margin-left: calc(6px * var(--ck, 1)); }
         .dk-mk-hit { color: #15803d; } .dk-mk-miss { color: #dc2626; } .dk-mk-none { color: #94a3b8; }
-        .dk-check-name { padding-left: 22px !important; }
+        .dk-check-name { padding-left: 14px !important; white-space: normal !important; line-height: 1.05 !important; align-items: flex-end !important; }
         .dk-check > .dk-check-sep { border-left: 2px solid #94a3b8; }
-        .dk-check-tot { font-weight: 700; padding-right: 22px !important; }
-        .dk-check-total { border-top: 3px solid #94a3b8; border-bottom: none !important; font-size: 30px; }
+        .dk-check-tot { font-weight: 700; padding-right: 14px !important; }
+        .dk-check-total { border-top: 3px solid #94a3b8; border-bottom: none !important; font-size: calc(30px * var(--ck, 1)); }
 
         /* Viewer */
         #deck-viewer { position: fixed; inset: 0; z-index: 80; background: #0f172a; display: flex; flex-direction: column; color: #f1f5f9; }
