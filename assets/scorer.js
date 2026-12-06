@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (Chondelle, ground search)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (stand menus)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1335,6 +1335,76 @@
         save(); render();
     };
 
+    // ---- Stand menu (STR/CSP): the stand's throws as text, e.g. "A, E+F, C&D" —
+    // a letter is a single, "+" a pair on report, "&" a sim pair. Sets the stand's format and
+    // presentation maps in one go; the per-clay selects below it show the result.
+    const MENU_JOIN = { report: '+', sim: '&' };
+    function standMenuGroups(stand) {
+        const formats = getStandFormatMap(stand);
+        const pres = getStandPresentationMap(stand);
+        return shotGroups(stand, formats).map(idxs => ({
+            idxs,
+            kind: idxs.length === 2 ? (formats[idxs[0]] === 'sim' ? 'sim' : 'report') : 'single',
+            letters: idxs.map(i => (pres[i] ? String.fromCharCode(64 + pres[i]) : '?'))
+        }));
+    }
+    const standMenuText = (stand) => (getStandPresentationMap(stand).every(v => !v) ? '' : standMenuGroups(stand).map(g => g.letters.join(g.kind === 'single' ? '' : MENU_JOIN[g.kind])).join(', '));
+    const standClaysOpen = new Set();   // stands whose "Clay by clay" section is open (UI only)
+    window.toggleStandClays = (stId, open) => { if (open) standClaysOpen.add(stId); else standClaysOpen.delete(stId); };
+    // → { groups: [{ kind, letters: [n…] }] } or { error }
+    function parseStandMenu(text, stand) {
+        const clean = String(text || '').toUpperCase().replace(/\s*([+&\/])\s*/g, '$1').trim();
+        if (!clean) return { error: 'Type the menu, e.g. A, B+C, D&E.' };
+        const groups = [];
+        for (const tok of clean.split(/[,;\s]+/).filter(Boolean)) {
+            const m = tok.match(/^([A-Z]|\d{1,2})(?:([+&\/])([A-Z]|\d{1,2}))?$/);
+            if (!m) return { error: `"${tok}" isn't a single (A) or a pair (A+B on report, A&B sim).` };
+            const num = (v) => (/\d/.test(v) ? parseInt(v, 10) : v.charCodeAt(0) - 64);
+            groups.push(m[3] ? { kind: m[2] === '&' ? 'sim' : 'report', letters: [num(m[1]), num(m[3])] } : { kind: 'single', letters: [num(m[1])] });
+        }
+        const clays = groups.reduce((n, g) => n + g.letters.length, 0);
+        const need = standTargets(stand);
+        if (clays !== need) return { error: `That's ${clays} clay${clays === 1 ? '' : 's'}; ${PHYSICAL_STAND_LABEL.toLowerCase()} ${stand.id} throws ${need}.` };
+        const top = Math.max(...groups.flatMap(g => g.letters));
+        const max = D.id === 'compak' ? 26 : presentationCountForStand(stand);
+        if (top < 1 || top > max) return { error: `Presentations run from A to ${String.fromCharCode(64 + max)}.` };
+        return { groups };
+    }
+    function applyStandMenu(stand, groups) {
+        const formats = getStandFormatMap(stand);
+        const pres = getStandPresentationMap(stand);
+        const top = Math.max(...groups.flatMap(g => g.letters));
+        if (top > presentationCountForStand(stand)) {   // Compak: a new letter adds presentations
+            stand.presentationCount = top;
+            stand.clayMeta = normalizeClayMeta(stand.clayMeta, top);
+        }
+        let i = 0;
+        groups.forEach(g => g.letters.forEach(n => { formats[i] = g.kind === 'single' ? 'single' : g.kind; pres[i] = n; i++; }));
+    }
+    window.setStandMenu = (stId, text) => {
+        if (state.isLocked || !HAS_PRESENTATION_MAP) return;
+        const st = state.stands.find(s => s.id === stId);
+        if (!st) return;
+        const res = parseStandMenu(text, st);
+        if (res.error) {
+            const err = document.getElementById(`stand-menu-error-${stId}`);
+            if (err) { err.textContent = res.error; err.classList.remove('hidden'); }
+            return;
+        }
+        applyStandMenu(st, res.groups);
+        save(); render();
+    };
+    // Tap a pair in the menu preview to switch it between on report and sim.
+    window.toggleStandMenuPair = (stId, firstIdx) => {
+        if (state.isLocked || !HAS_PRESENTATION_MAP) return;
+        const st = state.stands.find(s => s.id === stId);
+        if (!st) return;
+        const formats = getStandFormatMap(st);
+        const next = formats[firstIdx] === 'sim' ? 'report' : 'sim';
+        formats[firstIdx] = next; formats[firstIdx + 1] = next;
+        save(); render();
+    };
+
     window.addPresentationOption = () => {
         if (state.isLocked || D.id !== 'compak') return;
         const st = state.stands[state.activeIdx];
@@ -2485,7 +2555,7 @@
                         <summary class="list-none cursor-pointer p-2.5 bg-slate-100 block ${SECTION_HEAD}">
                             <div class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 transition-transform group-open/stand:rotate-90"></i> Stand setup</div>
                         </summary>
-                        <p class="px-3 py-2 text-xs text-slate-600 bg-white">A <strong>round</strong> (R1–R${state.stands.length}) is one pass of the squad. Each shooter starts each round on a physical <strong>stand</strong> (1–${physicalStandCount()}). Set how each stand's clays are thrown here.</p>
+                        <p class="px-3 py-2 text-xs text-slate-600 bg-white">A <strong>round</strong> (R1–R${state.stands.length}) is one pass of the squad. Each shooter starts each round on a physical <strong>stand</strong> (1–${physicalStandCount()}). Set how each stand's clays are thrown here: type its menu, e.g. <strong>A, E+F, C&amp;D</strong> (a letter is a single, <strong>+</strong> a pair on report, <strong>&amp;</strong> a sim pair), or set it clay by clay. Tap a pair to switch report / sim.</p>
                         <div id="stand-shot-controls"></div>
                     </details>
                     ` : ''}
@@ -2729,9 +2799,21 @@
                     <div class="mt-1 flex gap-1">${presentationSelects}</div>
                 </div>`;
             }).join('');
+            const groups = standMenuGroups(stand);
+            const chips = !standMenuText(stand) ? '' : groups.map(g => g.kind === 'single'
+                ? `<span class="inline-flex items-center h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-800">${g.letters[0]}</span>`
+                : `<button type="button" onclick="toggleStandMenuPair(${stand.id},${g.idxs[0]})" ${state.isLocked ? 'disabled' : ''} title="Tap to switch between on report and sim pair" class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-sm font-bold ${g.kind === 'sim' ? 'bg-orange-50 border-orange-300 text-orange-800' : 'bg-slate-100 border-slate-300 text-slate-800'}">${g.letters.join(MENU_JOIN[g.kind])} <span class="text-[11px] font-semibold">${g.kind === 'sim' ? 'sim' : 'report'}</span></button>`).join('');
             return `<div class="py-2 border-t border-slate-200 first:border-t-0">
-                <div class="text-xs font-bold uppercase tracking-wider text-orange-600 mb-1.5">${PHYSICAL_STAND_LABEL} ${stand.id}</div>
-                <div class="flex flex-wrap gap-1 w-full">${clayHtml}</div>
+                <div class="flex items-center gap-2 mb-1.5">
+                    <div class="text-xs font-bold uppercase tracking-wider text-orange-600 flex-shrink-0">${PHYSICAL_STAND_LABEL} ${stand.id}</div>
+                    <input type="text" value="${escapeHtml(standMenuText(stand))}" onchange="setStandMenu(${stand.id}, this.value)" ${state.isLocked ? 'disabled' : ''} autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. A, B+C, D&E" aria-label="${PHYSICAL_STAND_LABEL} ${stand.id} menu" class="flex-1 min-w-0 h-9 bg-white border border-slate-400 rounded-lg px-2 text-sm font-bold tracking-wide text-slate-900">
+                </div>
+                <div id="stand-menu-error-${stand.id}" class="hidden mb-1.5 text-xs font-semibold text-red-700"></div>
+                <div class="flex flex-wrap gap-1 mb-1.5">${chips}</div>
+                <details class="group/clays" ${standClaysOpen.has(stand.id) ? 'open' : ''} ontoggle="toggleStandClays(${stand.id}, this.open)">
+                    <summary class="list-none cursor-pointer text-xs font-semibold text-slate-600 inline-flex items-center gap-1"><i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform group-open/clays:rotate-90"></i> Clay by clay</summary>
+                    <div class="flex flex-wrap gap-1 w-full mt-1.5">${clayHtml}</div>
+                </details>
             </div>`;
         }).join('');
         el.innerHTML = `<div class="bg-white px-3 pb-3">

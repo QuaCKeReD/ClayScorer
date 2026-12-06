@@ -131,7 +131,13 @@ On each stand, under **Pairs on this stand**, choose 2–6 pairs. Switch on **Ex
 
 A **round** (R1–R5) is one pass of the squad. Each shooter starts each round on a physical **stand** (1–5); the stand picker next to each name sets this. By default shooters rotate one stand per round.
 
-Under **Round setup › Stand setup** you set, for each physical stand, how its clays are thrown (**Single**, **On report** or **Sim pair**) and which presentation each clay is (A, B, C…). The scoring rows follow that layout, and each box shows its presentation letter.
+Under **Round setup › Stand setup** you set, for each physical stand, how its clays are thrown and which presentation each clay is. The quickest way is to type the stand's **menu** in the box next to its name, in shooting order, for example **A, E+F, C&D**:
+
+- a letter on its own is a **single**,
+- **E+F** is a pair **on report**,
+- **C&D** is a **sim pair**.
+
+The menu must add up to the stand's clays (5). On Compak, a letter past the last presentation adds presentations up to it; Sportrap has A–E. Under the box, each pair is shown as a button: tap it to switch between on report and sim. **Clay by clay** opens the same settings one clay at a time (**Single**, **On report** or **Sim pair**, and a presentation for each clay). The scoring rows follow that layout, and each box shows its presentation letter.
 
 The **Presentations** panel above the scoring card is where you describe each presentation (see [section 5](#5-describing-clay-presentations)). Compak has seven presentations (1/A–7/G) by default; **+ Presentation** adds another.
 

@@ -175,7 +175,7 @@ const SQUAD = [
   await p.evaluate(() => { document.getElementById('presentation-panel').open = true; });
   await scrollTo('#presentation-panel', 130);
   await shot('sportrap-presentations');
-  await p.evaluate(() => { document.getElementById('setup-panel').open = true; const d = document.querySelector('#setup-panel details'); if (d) d.open = true; });
+  await p.evaluate(() => { setStandMenu(2, 'E, A+B, C&D'); document.getElementById('setup-panel').open = true; const d = document.querySelector('#setup-panel details'); if (d) d.open = true; });
   await scrollTo('#setup-panel details', 80);
   await shot('stand-setup');
 
