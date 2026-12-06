@@ -868,8 +868,10 @@
                 if (valueLabels) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(T + ph - bh - 12).toFixed(1)}" text-anchor="middle" font-size="${labelSize}" font-weight="700" fill="#1e293b">${esc(fmtPct(v))}</text>`;
             }
             if (circled.includes(i)) {
-                const rw = Math.max(labelSize * 1.5, String(labels[i]).length * labelSize * 0.62 + labelSize * 0.7);
-                g += `<rect x="${(x + bw / 2 - rw / 2).toFixed(1)}" y="${(T + ph + 4).toFixed(1)}" width="${rw.toFixed(1)}" height="${(labelSize * 1.45).toFixed(1)}" rx="${(labelSize * 0.72).toFixed(1)}" fill="none" stroke="${SIM_RING}" stroke-width="2.5"/>`;
+                // Snug round the number, and never wider than its slot (so neighbours never touch).
+                const rh = labelSize * 1.3;
+                const rw = Math.min(slot - 4, Math.max(rh, String(labels[i]).length * labelSize * 0.58 + labelSize * 0.45));
+                g += `<rect x="${(x + bw / 2 - rw / 2).toFixed(1)}" y="${(T + ph + 8 + labelSize * 0.64 - rh / 2).toFixed(1)}" width="${rw.toFixed(1)}" height="${rh.toFixed(1)}" rx="${(rh / 2).toFixed(1)}" fill="none" stroke="${SIM_RING}" stroke-width="2"/>`;
             }
             g += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ph + labelSize + 8}" text-anchor="middle" font-size="${labelSize}" fill="#475569">${esc(labels[i])}</text>`;
         });
