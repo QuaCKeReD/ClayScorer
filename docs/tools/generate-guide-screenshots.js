@@ -171,12 +171,12 @@ const SQUAD = [
   await scoreStand(1, ['HHM..', 'H....', '']);
   await scrollTo('#scoring-card', 130);
   await shot('sportrap');
-  // The Presentations panel auto-collapses once scoring starts; open it for its own shot.
-  await p.evaluate(() => { document.getElementById('presentation-panel').open = true; });
-  await scrollTo('#presentation-panel', 130);
+  // Course setup auto-collapses once scoring starts; open it for its own shots.
+  await p.evaluate(() => { setStandMenu(1, 'A, B+C, D&E'); document.getElementById('course-panel').open = true; });
+  await scrollTo('#course-panel', 70);
   await shot('sportrap-presentations');
-  await p.evaluate(() => { setStandMenu(2, 'E, A+B, C&D'); document.getElementById('setup-panel').open = true; const d = document.querySelector('#setup-panel details'); if (d) d.open = true; });
-  await scrollTo('#setup-panel details', 80);
+  await p.evaluate(() => { setStandMenu(2, 'E, A+B, C&D'); pickCourseStand(1); document.getElementById('course-panel').open = true; });
+  await scrollTo('#stand-shot-controls', 330);
   await shot('stand-setup');
 
   // 9. English Skeet: labels + option target

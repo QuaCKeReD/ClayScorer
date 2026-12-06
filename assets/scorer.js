@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (stand menus)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (course setup)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -310,6 +310,7 @@
 
     function renderClayMetaControls(stand) {
         if (!HAS_STAND_DESCRIPTIONS) return '';
+        const standWord = HAS_PRESENTATION_MAP ? PHYSICAL_STAND_LABEL : ROUND_LABEL;
         const total = presentationCountForStand(stand);
         stand.clayMeta = normalizeClayMeta(stand.clayMeta, total);
         return stand.clayMeta.map((meta, idx) => {
@@ -321,9 +322,9 @@
                     <span data-clay-meta-summary="${idx}" class="min-w-0 break-words font-semibold ${text ? 'text-slate-100' : 'text-slate-300 italic'}">${escapeHtml(text || 'Tap to describe')}</span>
                 </summary>
                 <div class="fixed inset-0 z-[60] bg-slate-900/60" onclick="closeClayMeta()" aria-hidden="true"></div>
-                <div role="dialog" aria-modal="true" aria-label="${ROUND_LABEL} ${stand.id} ${label} presentation" class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[61] w-[min(34rem,calc(100vw-1rem))] max-h-[85vh] overflow-y-auto rounded-xl border-4 border-orange-500 ring-4 ring-white/80 bg-white shadow-2xl">
+                <div role="dialog" aria-modal="true" aria-label="${standWord} ${stand.id} ${label} presentation" class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[61] w-[min(34rem,calc(100vw-1rem))] max-h-[85vh] overflow-y-auto rounded-xl border-4 border-orange-500 ring-4 ring-white/80 bg-white shadow-2xl">
                     <div class="sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-300">
-                        <span class="${SECTION_HEAD}">${ROUND_LABEL} ${stand.id} · <span class="text-orange-600">${label}</span></span>
+                        <span class="${SECTION_HEAD}">${standWord} ${stand.id} · <span class="text-orange-600">${label}</span></span>
                         <button type="button" onclick="closeClayMeta()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900">Done</button>
                     </div>
                     <div class="p-2 min-[375px]:p-3 space-y-2.5">${clayMetaPanelHtml(idx, meta)}</div>
@@ -1263,7 +1264,7 @@
     // the dialog was showing, then applies the tap as a plain selection.
     window.toggleClayMeta = (targetIdx, key, opt) => {
         if (state.isLocked || !HAS_STAND_DESCRIPTIONS) return;
-        const st = state.stands[state.activeIdx];
+        const st = clayMetaStand();
         if (!st) return;
         st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
         const meta = st.clayMeta[targetIdx];
@@ -1334,6 +1335,13 @@
         state.shooterStand[shId][roundId] = parsed >= 1 && parsed <= physicalStandCount() ? parsed : getShooterRoundStand(shId, roundId);
         save(); render();
     };
+
+    // ---- Course setup (STR/CSP): one panel per physical stand — its presentations, then its
+    // menu. courseStandIdx is the stand being edited (UI only); until one is picked it follows
+    // the round on screen. ESP's clay dialog always edits the active stand.
+    let courseStandIdx = null;
+    const clayMetaStand = () => state.stands[HAS_PRESENTATION_MAP && courseStandIdx !== null && state.stands[courseStandIdx] ? courseStandIdx : state.activeIdx];
+    window.pickCourseStand = (i) => { closeClayMetaControls(); courseStandIdx = i; render(); };
 
     // ---- Stand menu (STR/CSP): the stand's throws as text, e.g. "A, E+F, C&D" —
     // a letter is a single, "+" a pair on report, "&" a sim pair. Sets the stand's format and
@@ -1407,7 +1415,7 @@
 
     window.addPresentationOption = () => {
         if (state.isLocked || D.id !== 'compak') return;
-        const st = state.stands[state.activeIdx];
+        const st = clayMetaStand();
         st.presentationCount = presentationCountForStand(st) + 1;
         st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
         render(); save();
@@ -2550,35 +2558,39 @@
                         <a id="import-into-link" href="import.html?discipline=${D.id}&into=1" class="hidden mt-2 inline-flex items-center gap-1.5 text-sm font-bold text-orange-700 underline"><i data-lucide="camera" class="w-4 h-4"></i> Fill in this round from scorecard photos</a>
                     </div>
 
-                    ${HAS_PRESENTATION_MAP ? `
-                    <details class="group/stand rounded-xl border border-slate-200 overflow-hidden">
-                        <summary class="list-none cursor-pointer p-2.5 bg-slate-100 block ${SECTION_HEAD}">
-                            <div class="flex items-center gap-1.5"><i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 transition-transform group-open/stand:rotate-90"></i> Stand setup</div>
-                        </summary>
-                        <p class="px-3 py-2 text-xs text-slate-600 bg-white">A <strong>round</strong> (R1–R${state.stands.length}) is one pass of the squad. Each shooter starts each round on a physical <strong>stand</strong> (1–${physicalStandCount()}). Set how each stand's clays are thrown here: type its menu, e.g. <strong>A, E+F, C&amp;D</strong> (a letter is a single, <strong>+</strong> a pair on report, <strong>&amp;</strong> a sim pair), or set it clay by clay. Tap a pair to switch report / sim.</p>
-                        <div id="stand-shot-controls"></div>
-                    </details>
-                    ` : ''}
                 </div>
             </details>
+
+            ${HAS_PRESENTATION_MAP ? `
+            <details id="course-panel" class="${CARD} group overflow-visible no-print" open>
+                <summary class="list-none cursor-pointer p-3 block">
+                    <div class="flex items-center gap-1.5 ${SECTION_HEAD}"><i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 transition-transform group-open:rotate-90"></i> Course setup</div>
+                    <div id="course-summary" class="mt-1 pl-6 text-sm font-semibold text-slate-800"></div>
+                </summary>
+                <div class="px-3 pb-3 pt-2 space-y-3 border-t border-slate-100">
+                    <p class="text-xs text-slate-600">For each ${PHYSICAL_STAND_LABEL.toLowerCase()}: describe its presentations, then type its menu. A <strong>round</strong> (R1–R${state.stands.length}) is one pass of the squad; each shooter starts each round on a physical ${PHYSICAL_STAND_LABEL.toLowerCase()} (1–${physicalStandCount()}).</p>
+                    <div id="course-stand-picker" class="flex gap-1.5 overflow-x-auto scrollbar-hide" role="tablist" aria-label="${PHYSICAL_STAND_LABEL}s"></div>
+                    <div>
+                        <div class="flex items-center justify-between gap-2 mb-1.5">
+                            <div class="${SECTION_HEAD}">1. Presentations</div>
+                            ${D.id === 'compak' ? `<button onclick="addPresentationOption()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900 flex-shrink-0">+ Presentation</button>` : ''}
+                        </div>
+                        <div id="fixed-presentation-controls" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
+                    </div>
+                    <div>
+                        <div class="${SECTION_HEAD} mb-1">2. Shooting order</div>
+                        <p class="text-xs text-slate-600 mb-1.5">Type the menu, e.g. <strong>A, E+F, C&amp;D</strong>: a letter is a single, <strong>+</strong> a pair on report, <strong>&amp;</strong> a sim pair. Tap a pair to switch report / sim.</p>
+                        <div id="stand-shot-controls"></div>
+                    </div>
+                </div>
+            </details>
+            ` : ''}
 
             <div id="stand-nav-wrap" class="sticky z-40 -mx-2 px-2 py-1 bg-slate-300/95 backdrop-blur no-print" style="top: var(--header-h, 64px)">
                 <div id="stand-nav" class="flex items-center gap-1.5 overflow-x-auto scrollbar-hide px-1 py-1" role="tablist" aria-label="${ROUND_LABEL}s"></div>
             </div>
             ${OPTION ? `
             <section id="option-status" class="${CARD} p-2 no-print"></section>
-            ` : ''}
-
-            ${HAS_PRESENTATION_MAP ? `
-            <details id="presentation-panel" class="${CARD} group overflow-visible no-print" open>
-                <summary class="list-none cursor-pointer p-2.5 bg-slate-100 rounded-xl block ${SECTION_HEAD}">
-                    <div class="flex items-center justify-between gap-2">
-                        <span class="flex items-center gap-1.5 min-w-0"><i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 transition-transform group-open:rotate-90"></i> Presentations <span id="presentation-round" class="normal-case font-semibold text-slate-500"></span></span>
-                        ${D.id === 'compak' ? `<button onclick="event.preventDefault(); addPresentationOption()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900 normal-case tracking-normal flex-shrink-0">+ Presentation</button>` : ''}
-                    </div>
-                </summary>
-                <div id="fixed-presentation-controls" class="p-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
-            </details>
             ` : ''}
 
             <div id="lock-banner" class="hidden no-print rounded-xl border border-amber-300 bg-amber-100 text-amber-900 p-3 items-center justify-between gap-2">
@@ -2776,7 +2788,7 @@
         const el = document.getElementById('stand-shot-controls');
         if (!el) return;
         if (!HAS_PRESENTATION_MAP) { el.innerHTML = ''; return; }
-        const standRows = state.stands.map(stand => {
+        const standRows = [clayMetaStand()].map(stand => {
             const presentations = getStandPresentationMap(stand);
             const clayHtml = shotGroups(stand, getStandFormatMap(stand)).map(shotIdxs => {
                 const p = shotIdxs[0];
@@ -2803,7 +2815,7 @@
             const chips = !standMenuText(stand) ? '' : groups.map(g => g.kind === 'single'
                 ? `<span class="inline-flex items-center h-8 px-2.5 rounded-lg border border-slate-300 bg-white text-sm font-bold text-slate-800">${g.letters[0]}</span>`
                 : `<button type="button" onclick="toggleStandMenuPair(${stand.id},${g.idxs[0]})" ${state.isLocked ? 'disabled' : ''} title="Tap to switch between on report and sim pair" class="inline-flex items-center gap-1.5 h-8 px-2.5 rounded-lg border text-sm font-bold ${g.kind === 'sim' ? 'bg-orange-50 border-orange-300 text-orange-800' : 'bg-slate-100 border-slate-300 text-slate-800'}">${g.letters.join(MENU_JOIN[g.kind])} <span class="text-[11px] font-semibold">${g.kind === 'sim' ? 'sim' : 'report'}</span></button>`).join('');
-            return `<div class="py-2 border-t border-slate-200 first:border-t-0">
+            return `<div>
                 <div class="flex items-center gap-2 mb-1.5">
                     <div class="text-xs font-bold uppercase tracking-wider text-orange-600 flex-shrink-0">${PHYSICAL_STAND_LABEL} ${stand.id}</div>
                     <input type="text" value="${escapeHtml(standMenuText(stand))}" onchange="setStandMenu(${stand.id}, this.value)" ${state.isLocked ? 'disabled' : ''} autocapitalize="characters" autocomplete="off" spellcheck="false" placeholder="e.g. A, B+C, D&E" aria-label="${PHYSICAL_STAND_LABEL} ${stand.id} menu" class="flex-1 min-w-0 h-9 bg-white border border-slate-400 rounded-lg px-2 text-sm font-bold tracking-wide text-slate-900">
@@ -2816,9 +2828,7 @@
                 </details>
             </div>`;
         }).join('');
-        el.innerHTML = `<div class="bg-white px-3 pb-3">
-            ${standRows}
-        </div>`;
+        el.innerHTML = standRows;
     }
 
     // Groups a stand's target indices by how they're thrown, so pairs render side by side in
@@ -2965,8 +2975,8 @@
         const setupPanel = document.getElementById('setup-panel');
         if (anyShot !== lastAnyShot) {
             setupPanel.open = !anyShot;
-            const presentationPanel = document.getElementById('presentation-panel');
-            if (presentationPanel) presentationPanel.open = !anyShot;
+            const coursePanel = document.getElementById('course-panel');
+            if (coursePanel) coursePanel.open = !anyShot;
             lastAnyShot = anyShot;
         }
         const nameParts = [(state.ground || '').trim(), (state.event || '').trim()].filter(Boolean);
@@ -3101,13 +3111,25 @@
         const total = standTargets(st);
         const optionAvailableHere = OPTION && state.shooters.some(sh => getOptionStandId(sh.id) === st.id);
         document.getElementById('active-stand-targets').innerText = `${total} target${total !== 1 ? 's' : ''}${st.extraClay ? ' incl. +1' : ''}${optionAvailableHere ? ` + ${OPTION.label || 'OPT'}` : ''}`;
-        const presentationRound = document.getElementById('presentation-round');
-        if (presentationRound) presentationRound.textContent = `· ${ROUND_LABEL.toLowerCase()} ${st.id}`;
         const clayMetaEl = document.getElementById('clay-meta-controls');
         if (clayMetaEl) clayMetaEl.innerHTML = renderClayMetaControls(st);
         updateClayMetaCount(st);
         const fixedPresentationEl = document.getElementById('fixed-presentation-controls');
-        if (fixedPresentationEl) fixedPresentationEl.innerHTML = renderClayMetaControls(st);
+        if (fixedPresentationEl) {
+            const cs = clayMetaStand();
+            fixedPresentationEl.innerHTML = renderClayMetaControls(cs);
+            document.getElementById('course-stand-picker').innerHTML = state.stands.map((x, i) => {
+                const on = x === cs;
+                const described = (x.clayMeta || []).filter(m => !isClayMetaEmpty(m)).length;
+                const hasMenu = !!standMenuText(x);
+                return `<button type="button" role="tab" aria-selected="${on}" onclick="pickCourseStand(${i})" class="flex-shrink-0 min-w-[4.5rem] px-2.5 py-1.5 rounded-lg border text-left ${on ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-slate-300 text-slate-800'}">
+                    <div class="text-sm font-bold">${PHYSICAL_STAND_LABEL} ${x.id}</div>
+                    <div class="text-[11px] font-semibold ${on ? 'text-orange-100' : 'text-slate-500'}">${described}/${(x.clayMeta || []).length} · ${hasMenu ? 'menu ✓' : 'no menu'}</div>
+                </button>`;
+            }).join('');
+            const doneStands = state.stands.filter(x => standMenuText(x)).length;
+            document.getElementById('course-summary').textContent = `${doneStands}/${state.stands.length} ${PHYSICAL_STAND_LABEL.toLowerCase()}s have a menu · editing ${PHYSICAL_STAND_LABEL.toLowerCase()} ${cs.id}`;
+        }
         renderScoringControls();
         renderStandFormatControls();
 
