@@ -1284,10 +1284,24 @@
 
         // 10. Stand stories
         if (m.best !== undefined) {
+            // Each list has two columns of about 379px. A name that would overflow its column becomes
+            // "A. Surname" (DM Sans ≈ 0.55 em a character; chip ≈ 36px); anything still too long wraps.
+            // 28px lists, or 24px for big squads or when a full name wouldn't fit at 28px.
+            const tailMax = ' 10/10 · 100%';
+            const longestName = Math.max(...m.shooters.map(s => String(s.name).length));
+            const storyOne = m.shooters.length <= 4;                 // small squads: one column, full width
+            const colPx = storyOne ? 760 : 372;
+            const storyFont = m.shooters.length > 6 || (longestName + tailMax.length) * 28 * 0.48 + 36 > colPx ? 24 : 28;
+            const fits = (t) => t.length * storyFont * 0.48 + 36 <= colPx;
+            const storyName = (name, tail) => {
+                const w = String(name).trim().split(/\s+/);
+                const tries = [name, ...(w.length > 1 ? [`${w[0].charAt(0)}. ${w.slice(1).join(' ')}`, w.slice(1).join(' ')] : [])];
+                return tries.find(t => fits(t + tail)) || tries[tries.length - 1];
+            };
             const card = (label, si, gag, cls) => `<div class="dk-story ${cls}">
                 <div class="dk-story-label">${label}</div>
                 <div class="dk-story-title">${esc(m.standName(si))} · squad ${fmtPct(m.squad.perStand[si].rate)}</div>
-                <div class="dk-story-list">${m.shooters.filter(s => s.perStand[si].shot).map(s => `<div class="dk-line">${who(s)} ${s.perStand[si].hits}/${s.perStand[si].shot} · ${fmtPct(s.standPcts[si])}</div>`).join('')}</div>
+                <div class="dk-story-list">${m.shooters.filter(s => s.perStand[si].shot).map(s => { const tail = ` ${s.perStand[si].hits}/${s.perStand[si].shot} · ${fmtPct(s.standPcts[si])}`; return `<div class="dk-line">${chip(s)}${esc(storyName(s.name, tail))}${tail}</div>`; }).join('')}</div>
                 <div class="dk-roast">${esc(gag)}</div></div>`;
             const c = m.contrast;
             const cl = callouts.find(x => x.cls === 'blue');
@@ -1295,7 +1309,7 @@
             add('dk-alt', `
                 <h2 class="dk-h">${SL} stories</h2>
                 ${slideRoast(say('storiesOverall', () => storiesOverall(m)))}
-                <div class="dk-stories${m.shooters.length > 6 ? ' dk-many' : ''}">
+                <div class="dk-stories${storyFont === 24 ? ' dk-many' : ''}${storyOne ? ' dk-one' : ''}">
                     ${card('Best', m.best, say('storyBest', () => storyLine(m, 'best')), 'good')}
                     ${card('Worst', m.worst, say('storyWorst', () => storyLine(m, 'worst')), 'bad')}
                     ${closest ? card(`Closest together`, closest.si, closest.text, '') : ''}
@@ -1507,9 +1521,9 @@
         .dk-step-block span { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 120px; color: #1e40af; line-height: 1; }
         .dk-rest { margin-top: 18px; font-size: 26px; text-align: center; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
         .dk-stories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 24px 36px; margin-top: 16px; flex: 1 1 0; min-height: 0; }
-        .dk-stories .dk-story { padding: 20px 28px; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); } .dk-stories .dk-story-title { font-size: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
-        .dk-stories .dk-story > div.dk-story-list { display: block; columns: 2; column-gap: 32px; } .dk-stories.dk-many .dk-story > div.dk-story-list { font-size: 24px; }
-        .dk-stories .dk-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dk-stories .dk-line .dk-chip { vertical-align: -3px; }
+        .dk-stories .dk-story { padding: 20px 28px; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; display: flex; flex-direction: column; } .dk-stories .dk-story > * { flex-shrink: 0; min-width: 0; } .dk-stories .dk-story-title { font-size: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dk-stories .dk-story > div.dk-story-list { display: block; columns: 2; column-gap: 32px; } .dk-stories.dk-many .dk-story > div.dk-story-list { font-size: 24px; } .dk-stories.dk-one .dk-story > div.dk-story-list { columns: 1; }
+        .dk-stories .dk-line { display: block; } .dk-stories .dk-line .dk-chip { vertical-align: -3px; }
         .dk-story-list > .dk-line { break-inside: avoid; margin-bottom: 4px; }
         .dk-story { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 30px; border-top: 10px solid #94a3b8; display: grid; gap: 14px; align-content: start; font-size: 28px; }
         .dk-story.good { border-top-color: #16a34a; } .dk-story.bad { border-top-color: #dc2626; } .dk-story.blue { border-top-color: #2563eb; }
