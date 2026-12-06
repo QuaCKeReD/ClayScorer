@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (sim pairs, manual clay fields)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (deck sim pairs)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3459,7 +3459,7 @@
                 optionLabel: OPTION ? (OPTION.label || 'OPT') : null,
                 ground: state.ground || '', event: state.event || '', date: state.date || '',
                 registered: !!state.registered,
-                stands: state.stands.map(st => ({ id: st.id, targets: standTargets(st), extraClay: !!st.extraClay })),
+                stands: state.stands.map(st => ({ id: st.id, targets: standTargets(st), extraClay: !!st.extraClay, ...(st.simPairs ? { sim: true } : {}) })),
                 shooters,
                 deckTitle: state.deckTitle || '',
                 notes: state.notes || '',

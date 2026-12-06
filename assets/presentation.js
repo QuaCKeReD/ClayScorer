@@ -58,7 +58,7 @@
         const shooters = data.shooters.map((sh, k) => {
             const seq = [];          // card order, shot targets only
             const perStand = stands.map(() => ({ hits: 0, shot: 0, targets: 0 }));
-            const barrel = { b1h: 0, b1n: 0, b2h: 0, b2n: 0, doubles: 0, blanks: 0, pairs: 0 };
+            const barrel = { b1h: 0, b1n: 0, b2h: 0, b2n: 0, doubles: 0, blanks: 0, pairs: 0, repH: 0, repN: 0, simH: 0, simN: 0 };
             const byType = {}, byRange = {};
             const tally = (o, key, h) => { if (!key) return; o[key] = o[key] || { hits: 0, shot: 0 }; o[key].shot++; if (h) o[key].hits++; };
             sh.stands.forEach((st, si) => {
@@ -83,6 +83,9 @@
                 });
                 st.groups.filter(g => g.idx.length === 2).forEach(g => {
                     const [a, b] = g.idx.map(i => st.hits[i]);
+                    // On report vs sim pairs (clays shot in each).
+                    const kk = g.kind === 'sim pair' ? 'sim' : g.kind === 'report pair' ? 'rep' : null;
+                    if (kk) [a, b].forEach(v => { if (v !== null) { barrel[`${kk}N`]++; if (v) barrel[`${kk}H`]++; } });
                     if (a !== null) { barrel.b1n++; if (a) barrel.b1h++; }
                     if (b !== null) { barrel.b2n++; if (b) barrel.b2h++; }
                     if (a !== null && b !== null) {
@@ -127,7 +130,7 @@
         };
         squad.rate = pct(squad.hits, squad.shot);
         squad.misses = squad.shot - squad.hits;
-        squad.barrel = ['b1h', 'b1n', 'b2h', 'b2n', 'doubles', 'blanks', 'pairs']
+        squad.barrel = ['b1h', 'b1n', 'b2h', 'b2n', 'doubles', 'blanks', 'pairs', 'repH', 'repN', 'simH', 'simN']
             .reduce((o, key) => ({ ...o, [key]: sum(shooters.map(s => s.barrel[key])) }), {});
 
         // Milestones: the running score after the first 60 / 80 / 100 / 120 / 150 clays of the card
@@ -172,7 +175,9 @@
         const ranges = RANGES.filter(r => squad.byRange[r]);
 
         const pairsExist = shooters.some(s => s.barrel.pairs > 0);
-        return { types, ranges, data, SL, stands, nStands, standName, shooters, ranked, squad, milestones, best, worst, contrast, pairsExist, maxTargets };
+        // Both kinds of pair were shot: the barrel slide compares them.
+        const pairKinds = squad.barrel.repN > 0 && squad.barrel.simN > 0;
+        return { pairKinds, types, ranges, data, SL, stands, nStands, standName, shooters, ranked, squad, milestones, best, worst, contrast, pairsExist, maxTargets };
     }
 
     function longestRun(seq, value) {
@@ -483,6 +488,7 @@
             if (s.gun) out.gun = s.gun;
             if (s.cartridges) out.cartridges = s.cartridges;
             if (m.pairsExist) out.barrels = { firstPct: P(pct(s.barrel.b1h, s.barrel.b1n)), secondPct: P(pct(s.barrel.b2h, s.barrel.b2n)), doubles: s.barrel.doubles, blanks: s.barrel.blanks };
+            if (m.pairKinds && out.barrels) Object.assign(out.barrels, { onReportPairsPct: P(pct(s.barrel.repH, s.barrel.repN)), simPairsPct: P(pct(s.barrel.simH, s.barrel.simN)) });
             if (ext) { out.favouriteClay = { type: ext.fav.type, hits: ext.fav.hits, shot: ext.fav.shot, pct: P(ext.fav.rate) }; out.worstClay = { type: ext.nem.type, hits: ext.nem.hits, shot: ext.nem.shot, pct: P(ext.nem.rate) }; }
             const note = noteAbout(m, s);
             if (note) out.notesMention = note;
@@ -512,7 +518,7 @@
                 })() : null
             } : null,
             milestones: m.milestones.length ? m.milestones.map(ms => ({ afterFirstClays: ms.k, leaders: ms.leaders.map(s => s.name), leaderPct: P(ms.rows[ms.leaders[0].k].rate) })) : null,
-            barrels: m.pairsExist ? { firstPct: P(pct(m.squad.barrel.b1h, m.squad.barrel.b1n)), secondPct: P(pct(m.squad.barrel.b2h, m.squad.barrel.b2n)), doubles: m.squad.barrel.doubles, blanks: m.squad.barrel.blanks, pairs: m.squad.barrel.pairs } : null,
+            barrels: m.pairsExist ? { firstPct: P(pct(m.squad.barrel.b1h, m.squad.barrel.b1n)), secondPct: P(pct(m.squad.barrel.b2h, m.squad.barrel.b2n)), doubles: m.squad.barrel.doubles, blanks: m.squad.barrel.blanks, pairs: m.squad.barrel.pairs, ...(m.pairKinds ? { onReportPairsPct: P(pct(m.squad.barrel.repH, m.squad.barrel.repN)), simPairsPct: P(pct(m.squad.barrel.simH, m.squad.barrel.simN)) } : {}) } : null,
             clayTypes: m.types.length ? m.types.map(t => ({ type: t, hits: m.squad.byType[t].hits, shot: m.squad.byType[t].shot, squadPct: P(pct(m.squad.byType[t].hits, m.squad.byType[t].shot)) })) : null,
             distances: m.ranges.length ? m.ranges.map(r => ({ range: r, hits: m.squad.byRange[r].hits, shot: m.squad.byRange[r].shot, squadPct: P(pct(m.squad.byRange[r].hits, m.squad.byRange[r].shot)) })) : null,
             weather: D.weather || null,
@@ -678,6 +684,27 @@
             ? pick(m, 'slide:barrel:tail', [` ${plural(b.blanks, 'pair')} escaped both barrels.`, ` ${plural(b.blanks, 'pair')} with nothing from either barrel.`, ` ${b.blanks} blank${b.blanks === 1 ? '' : 's'} on the card.`])
             : pick(m, 'slide:barrel:tail', [' Not a single blank pair. Impressive.', ' No blanks at all. Tidy.']);
         return lead + tail;
+    }
+
+    // A shooter whose sim pairs went clearly worse (or better) than their pairs on report.
+    const MIN_KIND_CLAYS = 4;
+    function pairKindLine(m) {
+        if (!m.pairKinds) return '';
+        const rows = m.shooters.map(s => ({ s, rep: pct(s.barrel.repH, s.barrel.repN), sim: pct(s.barrel.simH, s.barrel.simN) }))
+            .filter(x => x.s.barrel.repN >= MIN_KIND_CLAYS && x.s.barrel.simN >= MIN_KIND_CLAYS);
+        const worse = rows.filter(x => x.rep - x.sim >= 0.15).sort((a, b) => (b.rep - b.sim) - (a.rep - a.sim))[0];
+        const better = rows.filter(x => x.sim - x.rep >= 0.15).sort((a, b) => (b.sim - b.rep) - (a.sim - a.rep))[0];
+        if (worse) {
+            const n = worse.s.name, r = fmtPct(worse.rep), si = fmtPct(worse.sim);
+            return pick(m, 'pairkind:worse', [`${n}: ${r} on report, ${si} on sim pairs. Two at once was one too many.`, `Give ${n} time between clays (${r} on report) and it's fine. Sim pairs: ${si}.`, `${n} on report: ${r}. ${n} on sim pairs: ${si}. Same gun, different shooter.`]);
+        }
+        if (better) {
+            const n = better.s.name, r = fmtPct(better.rep), si = fmtPct(better.sim);
+            return pick(m, 'pairkind:better', [`${n} liked them together: ${si} on sim pairs, ${r} on report.`, `${n} shot sim pairs (${si}) better than pairs on report (${r}). Thinking too much on report?`]);
+        }
+        const sq = m.squad.barrel, r = pct(sq.repH, sq.repN), si = pct(sq.simH, sq.simN);
+        if (r - si >= 0.1) return pick(m, 'pairkind:squad', [`Squad on report: ${fmtPct(r)}. Squad on sim pairs: ${fmtPct(si)}. The sim pairs did the damage.`, `Sim pairs cost the squad: ${fmtPct(si)} against ${fmtPct(r)} on report.`]);
+        return '';
     }
 
     function storiesOverall(m) {
@@ -1023,7 +1050,7 @@
                 <h2 class="dk-h">${SL} by ${SL.toLowerCase()}${m.nStands > perPage ? ` <span class="dk-dim">(${start + 1}–${Math.min(start + perPage, m.nStands)})</span>` : ''}</h2>
                 <div class="dk-sub dk-sub-row"><span>Hits / clays for every ${SL.toLowerCase()}; hit rate for the squad and totals</span>${heatLegend()}</div>
                 <div class="dk-grid dk-tight dk-sbs dk-sbs-hits${nS > 6 ? ' dk-sbs-tight' : ''}" style="grid-template-columns:${scols};grid-template-rows:auto repeat(${nS + 1}, ${rowH}px);--hn:${hn}px">
-                    <div class="dk-hd">Shooter</div>${idx.map(si => `<div class="dk-hd dk-c dk-stack"><span>${esc(m.stands[si].id)}</span><span class="dk-dim dk-small">${m.stands[si].targets}</span></div>`).join('')}${last ? '<div class="dk-hd dk-c">Total</div>' : ''}
+                    <div class="dk-hd">Shooter</div>${idx.map(si => `<div class="dk-hd dk-c dk-stack"><span>${esc(m.stands[si].id)}</span><span class="dk-dim dk-small">${m.stands[si].targets}${m.stands[si].sim ? ' · SIM' : ''}</span></div>`).join('')}${last ? '<div class="dk-hd dk-c">Total</div>' : ''}
                     ${m.shooters.map(s => `<div class="dk-strong dk-nowrap">${who(s)}</div>${idx.map(si => cell(s.perStand[si].hits, s.perStand[si].shot, '', false)).join('')}${last ? cell(s.hits, s.shot, 'dk-total-col') : ''}`).join('')}
                     <div class="dk-strong dk-squad-row">Squad</div>${idx.map(si => cell(m.squad.perStand[si].hits, m.squad.perStand[si].shot, 'dk-squad-row')).join('')}${last ? cell(m.squad.hits, m.squad.shot, 'dk-total-col dk-squad-row') : ''}
                 </div>`,
@@ -1143,17 +1170,21 @@
                 compak: 'Pairs follow each stand\'s setup: on-report and sim pairs count, singles don\'t. 1st barrel = the first clay of the pair.',
                 skeet: 'Only doubles (H+L / L+H) count; singles and the option target don\'t. 1st barrel = the first bird of the double.'
             }[D.discipline.id] || 'Pairs only; singles are not counted.';
+            const K = m.pairKinds;
+            const kindCell = (h, n, grp) => `<div class="dk-c${grp ? ' dk-grp' : ''}">${n ? `${fmtPct(pct(h, n))} <span class="dk-dim dk-small">${h}/${n}</span>` : '–'}</div>`;
+            const kindLine = K ? say('pairKind', () => pairKindLine(m)) : '';
             add('dk-alt', `
                 <h2 class="dk-h">Barrel by barrel</h2>
                 ${slideRoast(say('barrels', () => barrelRoast(m)))}
-                <div class="dk-grid${tight}" style="grid-template-columns:1.4fr repeat(3,0.8fr) repeat(3,0.8fr) 0.9fr 0.9fr">
+                <div class="dk-grid${tight}" style="grid-template-columns:1.4fr repeat(3,0.8fr) repeat(3,0.8fr) 0.9fr 0.9fr${K ? ' 1.1fr 1.1fr' : ''}">
                     <div class="dk-hd">Shooter</div><div class="dk-hd dk-c dk-grp">1st hit</div><div class="dk-hd dk-c">1st miss</div><div class="dk-hd dk-c">1st %</div>
-                    <div class="dk-hd dk-c dk-grp">2nd hit</div><div class="dk-hd dk-c">2nd miss</div><div class="dk-hd dk-c">2nd %</div><div class="dk-hd dk-c dk-grp">Doubles</div><div class="dk-hd dk-c dk-grp">Blanks</div>
-                    ${rows.map(r => `<div class="dk-strong">${r.label}</div><div class="dk-c dk-grp">${r.b.b1h}</div><div class="dk-c">${r.b.b1n - r.b.b1h}</div><div class="dk-c">${fmtPct(pct(r.b.b1h, r.b.b1n))}</div><div class="dk-c dk-grp">${r.b.b2h}</div><div class="dk-c">${r.b.b2n - r.b.b2h}</div><div class="dk-c">${fmtPct(pct(r.b.b2h, r.b.b2n))}</div><div class="dk-c dk-grp">${r.b.doubles}</div><div class="dk-c dk-grp">${r.b.blanks}</div>`).join('')}
+                    <div class="dk-hd dk-c dk-grp">2nd hit</div><div class="dk-hd dk-c">2nd miss</div><div class="dk-hd dk-c">2nd %</div><div class="dk-hd dk-c dk-grp">Doubles</div><div class="dk-hd dk-c dk-grp">Blanks</div>${K ? '<div class="dk-hd dk-c dk-grp">On report</div><div class="dk-hd dk-c">Sim pairs</div>' : ''}
+                    ${rows.map(r => `<div class="dk-strong">${r.label}</div><div class="dk-c dk-grp">${r.b.b1h}</div><div class="dk-c">${r.b.b1n - r.b.b1h}</div><div class="dk-c">${fmtPct(pct(r.b.b1h, r.b.b1n))}</div><div class="dk-c dk-grp">${r.b.b2h}</div><div class="dk-c">${r.b.b2n - r.b.b2h}</div><div class="dk-c">${fmtPct(pct(r.b.b2h, r.b.b2n))}</div><div class="dk-c dk-grp">${r.b.doubles}</div><div class="dk-c dk-grp">${r.b.blanks}</div>${K ? kindCell(r.b.repH, r.b.repN, true) + kindCell(r.b.simH, r.b.simN, false) : ''}`).join('')}
                 </div>
-                <div class="dk-note">Doubles = both barrels hit · Blanks = both missed.</div>
+                ${kindLine ? `<div class="dk-roast dk-kind-line">${esc(kindLine)}</div>` : ''}
+                <div class="dk-note">Doubles = both barrels hit · Blanks = both missed.${K ? ' On report / Sim pairs = hit rate on the clays of each kind of pair.' : ''}</div>
                 <div class="dk-footnote">${esc(pairing)}</div>`,
-                rows.map((r, i) => `${i < m.shooters.length ? m.shooters[i].name : 'Squad'}: 1st ${r.b.b1h}/${r.b.b1n}, 2nd ${r.b.b2h}/${r.b.b2n}, doubles ${r.b.doubles}, blanks ${r.b.blanks} of ${r.b.pairs} complete pairs`).join('\n') + `\n${pairing}`);
+                rows.map((r, i) => `${i < m.shooters.length ? m.shooters[i].name : 'Squad'}: 1st ${r.b.b1h}/${r.b.b1n}, 2nd ${r.b.b2h}/${r.b.b2n}, doubles ${r.b.doubles}, blanks ${r.b.blanks} of ${r.b.pairs} complete pairs${K ? `, on report ${r.b.repH}/${r.b.repN}, sim ${r.b.simH}/${r.b.simN}` : ''}`).join('\n') + (kindLine ? `\n${kindLine}` : '') + `\n${pairing}`);
         }
 
         // 8b. Clay types (only when clay presentations were described): shooters down, presentations across
@@ -1228,12 +1259,13 @@
             const marksFor = (s, si) => {
                 const st = s.rawStands[si] || { hits: [], groups: [] };
                 const startOf = new Set((st.groups || []).map(g => g.idx[0]));
-                const out = st.hits.map((h, i) => ({ h, gap: i > 0 && startOf.has(i) }));
+                const simAt = new Set((st.groups || []).filter(g => g.kind === 'sim pair').flatMap(g => g.idx));
+                const out = st.hits.map((h, i) => ({ h, gap: i > 0 && startOf.has(i), sim: simAt.has(i) }));
                 const opt = s.seq.find(e => e.si === si && e.clay === 'OPT');
                 if (opt) out.push({ h: opt.hit, gap: true, opt: true });
                 return out;
             };
-            const markHtml = (list) => list.map(x => `<span class="dk-mk ${x.h === null ? 'dk-mk-none' : x.h ? 'dk-mk-hit' : 'dk-mk-miss'}${x.gap ? ' dk-mk-gap' : ''}">${x.h === null ? '·' : x.h ? '/' : 'O'}</span>`).join('');
+            const markHtml = (list) => list.map(x => `<span class="dk-mk ${x.h === null ? 'dk-mk-none' : x.h ? 'dk-mk-hit' : 'dk-mk-miss'}${x.gap ? ' dk-mk-gap' : ''}${x.sim ? ' dk-mk-sim' : ''}">${x.h === null ? '·' : x.h ? '/' : 'O'}</span>`).join('');
             const recount = (s, si) => marksFor(s, si).filter(x => x.h).length;
             const checks = m.shooters.map(s => m.stands.map((_, si) => recount(s, si) === s.perStand[si].hits));
             const nChecks = m.shooters.length * m.nStands, nOk = sum(checks.map(r => r.filter(Boolean).length));
@@ -1252,9 +1284,10 @@
                 page++;
                 const lastRows = sp === stPages.length - 1;
                 const cols = `max-content max-content repeat(${group.length}, max-content max-content) 1fr`;
+                const anySim = group.some(s => sts.some(si => marksFor(s, si).some(x => x.sim)));
                 add('dk-alt', `
                     <h2 class="dk-h">Score check${nPages > 1 ? ` <span class="dk-dim">(${page}/${nPages})</span>` : ''}</h2>
-                    <div class="dk-sub">Every mark as scored (/ = hit, O = miss, · = not shot) against each ${SL.toLowerCase()} total. ${nChecks} ${SL.toLowerCase()} totals checked: ${nOk === nChecks ? `all ${nChecks} match` : `${nOk} match, ${nChecks - nOk} don't`}.</div>
+                    <div class="dk-sub">Every mark as scored (/ = hit, O = miss, · = not shot${anySim ? ', underlined = sim pair' : ''}) against each ${SL.toLowerCase()} total. ${nChecks} ${SL.toLowerCase()} totals checked: ${nOk === nChecks ? `all ${nChecks} match` : `${nOk} match, ${nChecks - nOk} don't`}.</div>
                     <div class="dk-check" style="grid-template-columns:${cols}">
                         <div class="dk-hd">${SL}</div><div class="dk-hd dk-c">Birds</div>${group.map(s => `<div class="dk-hd dk-check-name dk-check-sep">${esc(s.name)}</div><div class="dk-hd"></div>`).join('')}<div class="dk-hd"></div>
                         ${sts.map(si => `<div class="dk-strong">${esc(m.stands[si].id)}</div><div class="dk-c dk-dim">${m.stands[si].targets}</div>${group.map(s => `<div class="dk-marks dk-check-sep">${markHtml(marksFor(s, si))}</div><div class="dk-check-tot">${s.perStand[si].hits} <span class="${checks[s.k][si] ? 'dk-good' : 'dk-bad'}">${checks[s.k][si] ? '✓' : '✗'}</span></div>`).join('')}<div></div>`).join('')}
@@ -1478,7 +1511,7 @@
         .dk-check > div { padding: 0 10px; line-height: 1.2; border-bottom: 1px solid #dde1e7; display: flex; align-items: center; white-space: nowrap; }
         .dk-check > .dk-hd { font-size: 24px; padding-bottom: 6px; }
         .dk-marks { font-weight: 700; letter-spacing: 0; padding-left: 22px !important; }
-        .dk-mk { display: inline-block; width: 19px; text-align: center; } .dk-mk-gap { margin-left: 6px; }
+        .dk-mk { display: inline-block; width: 19px; text-align: center; border-bottom: 4px solid transparent; } .dk-mk-sim { border-bottom-color: #f97316; } .dk-mk-gap { margin-left: 6px; }
         .dk-mk-hit { color: #15803d; } .dk-mk-miss { color: #dc2626; } .dk-mk-none { color: #94a3b8; }
         .dk-check-name { padding-left: 22px !important; }
         .dk-check > .dk-check-sep { border-left: 2px solid #94a3b8; }
