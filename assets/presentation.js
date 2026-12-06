@@ -801,8 +801,29 @@
             g += `<path d="${d}" fill="none" stroke="${s.colour}" stroke-width="5" stroke-linejoin="round" stroke-linecap="round"/>`;
             pts.forEach(p => { if (p) g += marker(s.marker, p[0], p[1], 9, s.colour); });
         });
+        // Labels inside the plot: each takes the nearest free spot (up or down in 34px steps)
+        // so no two overlap. Width is estimated from the text (24px bold ≈ 13.5px a character).
+        const placed = [];
+        const boxOf = (nt, y) => {
+            const wdt = String(nt.text).length * 13.5 + 8, x = xAt(nt.i);
+            const anchor = nt.i === 0 ? 'start' : (nt.i === n - 1 ? 'end' : 'middle');
+            const x0 = anchor === 'start' ? x : anchor === 'end' ? x - wdt : x - wdt / 2;
+            return { x0, x1: x0 + wdt, y0: y - 26, y1: y + 8 };
+        };
+        const clash = (b) => placed.some(o => b.x0 < o.x1 && o.x0 < b.x1 && b.y0 < o.y1 && o.y0 < b.y1);
+        notes.filter(nt => !nt.top).forEach(nt => {
+            const base = yAt(nt.v) + (nt.dy || -34);
+            const clamp = (y) => Math.max(T + 30, Math.min(T + ph - 10, y));
+            let y = clamp(base);
+            for (const off of [0, 34, -34, 68, -68, 102, -102, 136, -136]) {
+                const c = clamp(base + off);
+                if (!clash(boxOf(nt, c))) { y = c; break; }
+            }
+            nt.y = y;
+            placed.push(boxOf(nt, y));
+        });
         notes.forEach(nt => {
-            const x = xAt(nt.i), y = nt.top ? T - 18 - (nt.level || 0) * LEVEL_H : Math.max(T + 30, Math.min(T + ph - 10, yAt(nt.v) + (nt.dy || -34)));
+            const x = xAt(nt.i), y = nt.top ? T - 18 - (nt.level || 0) * LEVEL_H : nt.y;
             if (nt.top && nt.level) g += `<line x1="${x}" x2="${x}" y1="${y + 8}" y2="${T}" stroke="#64748b" stroke-width="2"/>`;
             const anchor = nt.i === 0 ? 'start' : (nt.i === n - 1 ? 'end' : 'middle');
             const lines = nt.top ? String(nt.text).split(/:\s*/) : [nt.text];   // "Toughest" over "squad 56%"
@@ -854,6 +875,17 @@
         });
         if (avg !== null) g += `<line x1="0" x2="${w}" y1="${(T + ph - ph * avg).toFixed(1)}" y2="${(T + ph - ph * avg).toFixed(1)}" stroke="#92400e" stroke-width="3" stroke-dasharray="10 8"/>`;
         return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" font-family="DM Sans, system-ui, sans-serif">${g}</svg>`;
+    }
+
+    // How many rows a .dk-keys line of shooter keys takes in `width` px (flex-wrap, 36px gaps;
+    // marker 36 + gap 10 + bold 24px name ≈ 14px a character, plus `extra` characters each).
+    function keyRowCount(names, width = 1728, extra = 0) {
+        let rows = 1, x = 0;
+        names.forEach(nm => {
+            const w = 46 + (String(nm).length + extra) * 14;
+            if (x && x + 36 + w > width) { rows++; x = w; } else x += (x ? 36 : 0) + w;
+        });
+        return rows;
     }
 
     // Stands thrown as sim pairs (English Sporting) get an orange ring round their number.
@@ -913,7 +945,8 @@
             const classes = [...new Set(m.shooters.map(s => s.cls).filter(Boolean))]
                 .sort((x, y) => (CLASS_RANK[x.toUpperCase()] ?? 9) - (CLASS_RANK[y.toUpperCase()] ?? 9) || x.localeCompare(y));
             const big = R.length > 6;
-            const tightRows = big || (R.length > 4 && classes.length > 1);   // leave room for the class winners
+            const showClasses = classes.length > 1 && !big;   // one class: its winner is the high gun
+            const tightRows = big || (R.length > 4 && showClasses);   // leave room for the class winners
             add('', `
                 <h2 class="dk-h">Final standings</h2>
                 <div class="dk-tiles">
@@ -935,7 +968,7 @@
                             <div class="dk-st-bar${lead}"><div class="dk-bar"><span style="width:${Math.round((s.rate || 0) * 100)}%"></span></div></div>`;
                     }).join('')}
                 </div>
-                ${classes.length && !big ? `<div class="dk-hd dk-classes-h">Class winners (in this squad)</div><div class="dk-classes">${classes.map(c => {
+                ${showClasses ? `<div class="dk-hd dk-classes-h">Class winners (in this squad)</div><div class="dk-classes">${classes.map(c => {
                     const top = leadersBy(m.shooters.filter(s => s.cls === c), s => s.rate);
                     return `<div class="dk-class"><div class="dk-dim">${esc(classLabel(c))}</div><div class="dk-strong">${esc(joinNames(top.map(s => s.name)))} · ${scoreOf(top[0])}</div></div>`;
                 }).join('')}</div>` : ''}`,
@@ -988,34 +1021,42 @@
             // gaps across the same 1728px width as the chart.
             const nCols = m.milestones.length + 1, colW = (1728 - 2 * nCols) / (1.3 + nCols), firstW = 1.3 * colW;
             const msXs = Array.from({ length: nCols }, (_, i) => firstW + 2 + i * (colW + 2) + colW / 2);
-            const nSh = m.shooters.length, keyRows = Math.ceil(nSh / Math.max(1, Math.floor((1728 - firstW) / 230)));   // the key sits under the plot only
+            const nSh = m.shooters.length, keyRows = keyRowCount(m.shooters.map(s => s.name), 1728 - firstW);   // the key sits under the plot only
             // About 920px below the top padding: heading + subtitle, roast, table, keys; the chart takes the
-            // rest (at least 220px: big squads let fitSlides shrink the table instead).
-            const msChartH = Math.max(220, Math.min(480, 920 - 120 - 80 - 50 - nSh * 48 - keyRows * 44 - 30));
+            // rest. Under 220px it would be too flat to read, so it is left out (the table says it all).
+            const msRoom = 920 - 120 - 80 - 50 - nSh * 48 - keyRows * 44 - 30;
+            const msChart = msRoom >= 220;
+            const msChartH = Math.min(480, msRoom);
+            // Keep at least ~44px between y-axis labels.
+            while (msTicks.length > 2 && (msChartH - 140) / (msTicks.length - 1) < 44) {
+                const keep = msTicks.filter((_, i) => i % 2 === 0);
+                if (keep[keep.length - 1] !== msTicks[msTicks.length - 1]) keep.push(msTicks[msTicks.length - 1]);
+                msTicks.splice(0, msTicks.length, ...keep);
+            }
             add('dk-alt', `
                 <h2 class="dk-h">Milestones</h2>
                 <div class="dk-sub">The running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays of the card · ★ = leader at that point (by hit rate)</div>
                 ${slideRoast(say('milestones', () => milestoneRoast(m)))}
-                <div class="dk-grid dk-tight" style="grid-template-columns:${mcols}">
+                <div class="dk-grid dk-tight" style="grid-template-columns:${msChart ? mcols : `minmax(0, 380px) ${m.milestones.map(() => '1fr').join(' ')} 1fr`}">
                     <div class="dk-hd">Shooter</div>
                     ${m.milestones.map(ms => `<div class="dk-hd dk-c">After ${ms.k}</div>`).join('')}
                     <div class="dk-hd dk-c">Full card (${full})</div>
-                    ${m.shooters.map(s => `<div class="dk-strong">${who(s)}</div>${m.milestones.map(ms => {
+                    ${m.shooters.map(s => `<div class="dk-strong dk-nowrap dk-clip">${who(s)}</div>${m.milestones.map(ms => {
                         const row = ms.rows[s.k]; const lead = ms.leaders.includes(s);
-                        return `<div class="dk-c ${lead ? 'dk-lead' : ''}">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`;
+                        return `<div class="dk-c dk-nowrap ${lead ? 'dk-lead' : ''}">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`;
                     }).join('')}<div class="dk-c">${s.hits}/${s.shot} · ${fmtPct(s.rate)}</div>`).join('')}
                 </div>
-                <div class="dk-chart dk-ms-chart">${lineChart({
+                ${msChart ? `<div class="dk-chart dk-ms-chart">${lineChart({
                     series: msSeries,
                     xLabels: [...m.milestones.map(ms => `After ${ms.k}`), `Full card (${full})`],
                     xs: msXs, left: firstW, right: 0,   // y axis at the right edge of the Shooter column
                     yMin: yLo, yMax: yHi, yTicks: msTicks, yFmt: v => `${Math.round(v * 100)}%`, yTitle: 'Hit rate',
                     height: msChartH
                 })}</div>
-                <div class="dk-keys" style="margin-left:${firstW.toFixed(1)}px">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}</div>`,
+                <div class="dk-keys" style="margin-left:${firstW.toFixed(1)}px">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}</div>` : ''}`,
                 m.milestones.map(ms => `After ${ms.k} clays: ` + m.shooters.map(s => `${s.name} ${ms.rows[s.k].hits}/${ms.rows[s.k].shot} (${fmtPct(ms.rows[s.k].rate)})`).join(', ')).join('\n')
                 + `\nFull card: ` + m.shooters.map(s => `${s.name} ${s.hits}/${s.shot} (${fmtPct(s.rate)})`).join(', ')
-                + '\nChart: each shooter\'s hit rate at every milestone and at the end of the card.');
+                + (msChart ? '\nChart: each shooter\'s hit rate at every milestone and at the end of the card.' : ''));
         }
 
         // 5. Stand by stand: shooters down the side, stands along the top (paged when there are many),
@@ -1056,17 +1097,20 @@
         for (let start = 0; start < m.nStands; start += perPage) {
             const idx = m.stands.map((_, i) => i).slice(start, start + perPage);
             const last = start + perPage >= m.nStands;
-            const colW = Math.max(80, Math.min(118, Math.floor((1728 - 300 - (last ? 170 : 0)) / idx.length)));
-            const scols = `max-content repeat(${idx.length}, ${colW}px)${last ? ' 170px' : ''}`;
+            // The name column is as wide as the longest name (chip + bold 26px ≈ 15px a character).
+            const nameColW = Math.min(460, Math.max(220, Math.max(...m.shooters.map(s => String(s.name).length)) * (nS > 6 ? 10 : 16) + 84));
+            const colW = Math.max(72, Math.min(118, Math.floor((1728 - nameColW - (last ? 170 : 0)) / idx.length)));
+            const scols = `${nameColW}px repeat(${idx.length}, ${colW}px)${last ? ' 170px' : ''}`;
             // Shooters' cells show hits only; the squad row and the totals keep the hit rate too.
             const cell = (h, n, extra = '', withPct = true) => `<div class="dk-c dk-cell ${n ? '' : 'bnone'} ${extra}" style="${n ? `background:${heat(pct(h, n))};color:${heatInk(pct(h, n))}` : ''}">${n ? `<span class="dk-hn">${h}<span class="dk-hn-of">/${n}</span></span>${withPct ? `<span class="dk-hp">${fmtPct(pct(h, n))}</span>` : ''}` : '–'}</div>`;
             // Rows share the height below the header (about 690px) but a cell is never taller than it is wide.
-            const rowH = Math.max(52, Math.min(colW, Math.floor(690 / (nS + 1))));
+            // The squad row needs room for two lines (≥ 68px).
+            const rowH = Math.max(52, Math.min(colW, Math.floor(((simIdx(m).length ? 650 : 690) - (nS > 8 ? 12 : 0)) / (nS + 1))));
             const hn = Math.round(Math.max(26, Math.min(40, rowH * 0.36)) * (colW < 96 ? 0.86 : 1));
             add('', `
                 <h2 class="dk-h">${SL} by ${SL.toLowerCase()}${m.nStands > perPage ? ` <span class="dk-dim">(${start + 1}–${Math.min(start + perPage, m.nStands)})</span>` : ''}</h2>
                 <div class="dk-sub dk-sub-row"><span>Hits / clays for every ${SL.toLowerCase()}; hit rate for the squad and totals</span>${heatLegend()}</div>
-                <div class="dk-grid dk-tight dk-sbs dk-sbs-hits${nS > 6 ? ' dk-sbs-tight' : ''}" style="grid-template-columns:${scols};grid-template-rows:auto repeat(${nS + 1}, ${rowH}px);--hn:${hn}px">
+                <div class="dk-grid dk-tight dk-sbs dk-sbs-hits${nS > 6 ? ' dk-sbs-tight' : ''}" style="grid-template-columns:${scols};grid-template-rows:auto repeat(${nS}, ${rowH}px) ${Math.max(rowH, 68)}px;--hn:${hn}px">
                     <div class="dk-hd">Shooter</div>${idx.map(si => `<div class="dk-hd dk-c dk-stack"><span class="dk-sim-ring${m.stands[si].sim ? '' : ' dk-ring-off'}">${esc(m.stands[si].id)}</span><span class="dk-dim dk-small">${m.stands[si].targets}</span></div>`).join('')}${last ? '<div class="dk-hd dk-c">Total</div>' : ''}
                     ${m.shooters.map(s => `<div class="dk-strong dk-nowrap">${who(s)}</div>${idx.map(si => cell(s.perStand[si].hits, s.perStand[si].shot, '', false)).join('')}${last ? cell(s.hits, s.shot, 'dk-total-col') : ''}`).join('')}
                     <div class="dk-strong dk-squad-row">Squad</div>${idx.map(si => cell(m.squad.perStand[si].hits, m.squad.perStand[si].shot, 'dk-squad-row')).join('')}${last ? cell(m.squad.hits, m.squad.shot, 'dk-total-col dk-squad-row') : ''}
@@ -1090,18 +1134,21 @@
             const perProfile = Math.ceil(m.ranked.length / Math.ceil(m.ranked.length / 6));   // balanced pages
             for (let i = 0; i < m.ranked.length; i += perProfile) pages.push(m.ranked.slice(i, i + perProfile));
             pages.forEach((group, pi) => {
-                const cols = group.length <= 2 ? 2 : 3;
+                // Equal panels: 1–2 and 4 shooters in two columns (4 = 2×2), otherwise three; every
+                // panel in a slide has the same size (equal rows, see .dk-profiles).
+                const cols = group.length <= 2 || group.length === 4 ? 2 : 3;
+                const rowsN = Math.ceil(group.length / cols);
                 const cw = cols === 2 ? 820 : 530;
                 add(pi % 2 ? 'dk-alt' : '', `
                     <h2 class="dk-h">Shooter profiles${pages.length > 1 ? ` <span class="dk-dim">(${pi + 1}/${pages.length})</span>` : ''}</h2>
                     <div class="dk-legend dk-prof-legend"><span><i style="background:#16a34a"></i>Clean ${SL.toLowerCase()}</span><span><i style="background:linear-gradient(90deg, ${BLUES[0]}, ${BLUES[BLUES.length - 1]})"></i>At or above squad average (darker = higher)</span><span><i style="background:#dc2626"></i>Below squad average</span><span><i class="dk-dash"></i>Squad average (${fmtPct(avg)})</span>${simKey(m)}</div>
-                    <div class="dk-profiles" style="grid-template-columns:repeat(${cols}, 1fr)">
+                    <div class="dk-profiles" style="grid-template-columns:repeat(${cols}, minmax(0, 1fr))">
                         ${group.map(s => {
                             const clean = cleanStands(m, s);
                             const [f, b] = halves(s);
                             return `<div class="dk-profile">
                                 <div class="dk-prof-head"><span class="dk-prof-name dk-line">${who(s)}</span><span class="dk-prof-score">${s.hits}<span class="dk-dim">/${s.shot}</span></span></div>
-                                ${columnChart({ values: s.standPcts, labels: m.stands.map(st => st.id), fills: m.stands.map((_, si) => fill(s, si)), w: cw - 48, h: group.length > 3 ? 100 : cols === 2 ? 160 : 200, avg, labelSize: m.nStands > 13 ? 18 : 22, gapRatio: 0.18, circled: simIdx(m) })}
+                                ${columnChart({ values: s.standPcts, labels: m.stands.map(st => st.id), fills: m.stands.map((_, si) => fill(s, si)), w: cw - 48, h: rowsN > 1 ? 100 : cols === 2 ? 200 : 200, avg, labelSize: m.nStands > 13 ? 18 : 22, gapRatio: 0.18, circled: simIdx(m) })}
                                 <div class="dk-prof-stats">
                                     <div><span class="dk-dim">Longest run</span><strong>${s.hitStreak.len}</strong><span class="dk-dim">${s.hitStreak.len ? esc(`${SL === 'Station' ? 'Stn' : 'St'} ${shortPos(m, s.hitStreak.from)} → ${shortPos(m, s.hitStreak.to)}`) : '&nbsp;'}</span></div>
                                     <div><span class="dk-dim">Clean ${SL.toLowerCase()}s</span><strong>${clean.length}</strong><span class="dk-dim">${clean.length ? esc(clean.map(si => m.stands[si].id).join(', ')) : 'none'}</span></div>
@@ -1122,7 +1169,7 @@
         const disasters = m.stands.map((_, si) => si).filter(si => m.squad.perStand[si].rate !== null && (si === m.worst || m.squad.perStand[si].rate < 0.4));
         const bestSt = m.best !== undefined && m.best !== m.worst && !disasters.includes(m.best) ? m.best : undefined;
         const showChart = nS <= 8 && played.length > 1;
-        const keyRows = Math.ceil(nS / 6), shared = sharesPoints(m.shooters.map(s => ({ values: s.standPcts })));
+        const keyRows = keyRowCount([...m.shooters.map(s => s.name), ...(simIdx(m).length ? ['ringed = sim pairs'] : [])]), shared = sharesPoints(m.shooters.map(s => ({ values: s.standPcts })));
         const squadChartH = nS > 6 ? 130 : 150;
         // Everything below the heading has about 880px; the line chart takes what the rest leaves (≥ 300px).
         const lineH = Math.max(300, Math.min(620, 880 - keyRows * 44 - (showChart ? squadChartH + 30 : 0) - (shared || showChart ? 36 : 0) - 20));
@@ -1288,7 +1335,9 @@
             const nChecks = m.shooters.length * m.nStands, nOk = sum(checks.map(r => r.filter(Boolean).length));
             const totalsOk = m.shooters.every(s => s.seq.filter(e => e.hit).length === s.hits && (s.cumulative[s.cumulative.length - 1] || 0) === s.hits);
             const maxMarks = Math.max(...m.stands.map((st, si) => Math.max(st.targets, ...m.shooters.map(s => marksFor(s, si).length))));
-            const colW = maxMarks * 19 + Math.ceil(maxMarks / 2) * 6 + 80;
+            // A shooter's column is as wide as their marks or their name (Oswald caps ≈ 15px a character).
+            const nameW = Math.max(...m.shooters.map(s => String(s.name).length * 15.5));
+            const colW = Math.max(maxMarks * 19 + Math.ceil(maxMarks / 2) * 6, nameW) + 80;
             const fitShooters = Math.max(1, Math.min(6, Math.floor((1728 - 130) / colW)));
             const perShooters = Math.ceil(m.shooters.length / Math.ceil(m.shooters.length / fitShooters));   // balanced pages
             const rowsPer = Math.ceil(m.nStands / Math.ceil(m.nStands / 15));   // up to 15 stands a page, balanced
@@ -1475,8 +1524,9 @@
         .dk-slide strong { font-weight: 700; }
         .dk-small { font-size: 24px; }
         /* Final standings */
-        .dk-tiles { display: grid; grid-template-columns: repeat(4, 1fr); gap: 24px; margin: 10px 0 16px; }
-        .dk-tile { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 24px; }
+        .dk-clip { min-width: 0; overflow: hidden; text-overflow: ellipsis; }
+        .dk-tiles { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 24px; margin: 10px 0 16px; }
+        .dk-tile { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 18px 24px; min-width: 0; overflow: hidden; }
         .dk-tile.dk-tile-gold { background: #1e40af; border-color: #1e40af; } .dk-tile.dk-tile-gold .dk-tile-label, .dk-tile.dk-tile-gold .dk-tile-sub { color: #dbeafe; } .dk-tile.dk-tile-gold .dk-tile-big { color: #ffffff; }
         .dk-tile-label { font-family: 'Oswald', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 2px; font-size: 24px; color: #64748b; }
         .dk-tile-big { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 76px; line-height: 1.1; color: #0f172a; }
@@ -1502,7 +1552,7 @@
         .dk-sbs-tight > div.dk-cell { flex-direction: row; column-gap: 6px; } .dk-sbs-tight .dk-hp { display: none; }
         .dk-squad-chart { margin-top: 10px; } .dk-squad-chart .dk-story-label { font-size: 24px; margin-bottom: 4px; } .dk-shared-note { margin-top: 4px; display: flex; justify-content: space-between; gap: 24px; } .dk-shared-note strong { color: #64748b; }
         .dk-sub-row { display: flex; justify-content: space-between; align-items: center; gap: 24px; } .dk-sub-row .dk-heat-legend { margin-top: 0; font-size: 24px; } .dk-sub-row .dk-heat-legend i { width: 34px; height: 18px; }
-        .dk-sbs-hits > div.dk-cell { padding: 2px; } .dk-sbs-hits .dk-total-col .dk-hn, .dk-sbs-hits .dk-squad-row .dk-hn { font-size: min(var(--hn, 28px), 30px); } .dk-sbs-hits > div.dk-total-col:not(.dk-squad-row) { flex-direction: row; flex-wrap: nowrap; white-space: nowrap; column-gap: 8px; padding: 3px 2px; } .dk-sbs-hits.dk-sbs-tight .dk-total-col .dk-hp, .dk-sbs-hits.dk-sbs-tight .dk-squad-row .dk-hp { display: inline; } .dk-sbs-hits.dk-sbs-tight > div.dk-squad-row.dk-cell { flex-direction: column; }
+        .dk-sbs-hits > div.dk-nowrap { min-width: 0; overflow: hidden; text-overflow: ellipsis; } .dk-sbs-hits > div.dk-cell { padding: 2px; } .dk-sbs-hits .dk-total-col .dk-hn, .dk-sbs-hits .dk-squad-row .dk-hn { font-size: min(var(--hn, 28px), 30px); } .dk-sbs-hits > div.dk-total-col:not(.dk-squad-row) { flex-direction: row; flex-wrap: nowrap; white-space: nowrap; column-gap: 8px; padding: 3px 2px; } .dk-sbs-hits.dk-sbs-tight .dk-total-col .dk-hp, .dk-sbs-hits.dk-sbs-tight .dk-squad-row .dk-hp { display: inline; } .dk-sbs-hits.dk-sbs-tight > div.dk-squad-row.dk-cell { flex-direction: column; flex-wrap: nowrap; line-height: 1.05; } .dk-sbs-hits.dk-sbs-tight > div.dk-squad-row.dk-cell .dk-hp { font-size: 20px; }
         .dk-callcards { display: grid; grid-template-columns: repeat(3, 1fr); gap: 24px; margin-top: 12px; }
         .dk-callcard { background: #ffffff; border: 1px solid #e2e8f0; border-top: 6px solid #94a3b8; padding: 12px 20px; font-size: 24px; display: grid; gap: 4px; align-content: start; }
         .dk-callcard.good { border-top-color: #16a34a; } .dk-callcard.bad { border-top-color: #dc2626; } .dk-callcard.blue { border-top-color: #2563eb; }
@@ -1511,16 +1561,18 @@
         .dk-types .dk-types-hd { font-size: 24px; line-height: 1.1; text-align: center; flex-direction: column; justify-content: flex-end; } .dk-types .dk-types-hd .dk-dim { text-transform: none; letter-spacing: 0; }
         .dk-types > .dk-range-first { border-left: 3px solid #94a3b8; }
         /* Shooter profiles */
-        .dk-prof-legend { margin: 4px 0 18px; gap: 30px; } .dk-prof-legend span { padding: 0; display: flex; align-items: center; gap: 10px; }
+        .dk-prof-legend { margin: 4px 0 10px; gap: 30px; } .dk-prof-legend span { padding: 0; display: flex; align-items: center; gap: 10px; }
         .dk-prof-legend i { display: inline-block; width: 26px; height: 20px; border-radius: 3px; } .dk-prof-legend i.dk-dash { height: 0; border-top: 3px dashed #92400e; border-radius: 0; }
-        .dk-profiles { display: grid; gap: 18px; }
-        .dk-profile { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 24px 12px; }
+        .dk-profiles { display: grid; gap: 14px; }
+        .dk-profiles { grid-auto-rows: 1fr; }
+        .dk-profile { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 14px; padding: 14px 24px 12px; display: flex; flex-direction: column; min-width: 0; overflow: hidden; }
+        .dk-profile .dk-prof-verdict { margin-top: auto; padding-top: 4px; display: -webkit-box; -webkit-line-clamp: 2; -webkit-box-orient: vertical; overflow: hidden; }
         .dk-profile svg { display: block; }
         .dk-prof-bw { display: flex; gap: 28px; margin-top: 6px; font-size: 24px; color: #475569; } .dk-prof-bw strong { color: #1e293b; }
         .dk-prof-verdict { margin-top: 4px; font-size: 24px; line-height: 1.25; }
-        .dk-prof-head { display: flex; justify-content: space-between; align-items: baseline; margin-bottom: 4px; }
-        .dk-prof-name { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 34px; text-transform: uppercase; white-space: nowrap; overflow: hidden; }
-        .dk-prof-score { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 52px; color: #1e40af; line-height: 1; } .dk-prof-score .dk-dim { font-size: 28px; }
+        .dk-prof-head { display: flex; justify-content: space-between; align-items: baseline; gap: 14px; margin-bottom: 4px; }
+        .dk-prof-name { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 34px; text-transform: uppercase; white-space: nowrap; overflow: hidden; min-width: 0; flex: 1 1 auto; text-overflow: ellipsis; display: block; }
+        .dk-prof-score { flex-shrink: 0; font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 52px; color: #1e40af; line-height: 1; } .dk-prof-score .dk-dim { font-size: 28px; }
         .dk-prof-stats { display: grid; grid-template-columns: repeat(3, 1fr); gap: 12px; font-size: 24px; margin-top: 8px; line-height: 1.2; }
         .dk-prof-stats > div { display: flex; flex-direction: column; min-width: 0; } .dk-prof-stats strong { font-size: 34px; line-height: 1.1; } .dk-prof-stats .dk-dim { white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
         /* Score check */
