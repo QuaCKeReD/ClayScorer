@@ -1098,7 +1098,7 @@
             const idx = m.stands.map((_, i) => i).slice(start, start + perPage);
             const last = start + perPage >= m.nStands;
             // The name column is as wide as the longest name (chip + bold 26px ≈ 15px a character).
-            const nameColW = Math.min(460, Math.max(220, Math.max(...m.shooters.map(s => String(s.name).length)) * (nS > 6 ? 10 : 16) + 84));
+            const nameColW = Math.min(460, Math.max(220, Math.max(...m.shooters.map(s => String(s.name).length)) * 16 + 84));
             const colW = Math.max(72, Math.min(118, Math.floor((1728 - nameColW - (last ? 170 : 0)) / idx.length)));
             const scols = `${nameColW}px repeat(${idx.length}, ${colW}px)${last ? ' 170px' : ''}`;
             // Shooters' cells show hits only; the squad row and the totals keep the hit rate too.
@@ -1665,12 +1665,19 @@
                 const el = host.firstElementChild;
                 const grid = el.querySelector('.dk-grid');
                 if (!grid) return;
-                let size = parseFloat(getComputedStyle(grid).fontSize) || 26;
-                while (el.scrollHeight > el.clientHeight + 1 && size > 16) {
+                // Only overflow the bottom padding can't absorb counts (the page number sits there).
+                const over = () => el.scrollHeight - (el.clientHeight + 12);
+                if (over() <= 0) return;
+                const start = parseFloat(getComputedStyle(grid).fontSize) || 26;
+                let size = start;
+                const h0 = el.scrollHeight;
+                while (over() > 0 && size > 16) {
                     size -= 1;
                     el.style.setProperty('--fit', `${size}px`); el.setAttribute('data-fit', '');
-                    sl.fit = size;
                 }
+                // A grid whose rows don't follow the text (fixed heights) gains nothing from smaller
+                // text: leave it at full size.
+                if (size < start && el.scrollHeight < h0) sl.fit = size;
             });
         } finally { host.remove(); }
         return slides;
