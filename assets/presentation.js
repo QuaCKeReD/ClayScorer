@@ -746,7 +746,7 @@
     const sharesPoints = (series) => series.some((a, k) => series.some((b, j) => j > k && a.values.some((v, i) => v !== null && v !== undefined && v === b.values[i])));
     const sharedNote = (series) => (sharesPoints(series) ? '<div class="dk-footnote">Where lines meet on the same value they are drawn side by side, so every shooter stays visible.</div>' : '');
 
-    function lineChart({ series, xLabels, xs = null, left = 130, right = 90, yMin = 0, yMax, yTicks, yFmt, yTitle, highlights = [], notes = [], height = 620 }) {
+    function lineChart({ series, xLabels, xs = null, left = 130, right = 90, yMin = 0, yMax, yTicks, yFmt, yTitle, highlights = [], notes = [], height = 620, circled = [] }) {
         const w = 1728, h = height;
         const compact = height < 460;   // short charts: tighter top/bottom margins
         // Top labels ("Toughest / squad 56%"): ones closer than LABEL_W apart stack upwards, so they never overlap.
@@ -773,6 +773,13 @@
             g += `<text x="${L - 16}" y="${yAt(v) + 9}" text-anchor="end" font-size="24" fill="#475569">${esc(yFmt(v))}</text>`;
         });
         xLabels.forEach((lab, i) => {
+            // Sim-pair stands: an orange ring round the label (width estimated from its length).
+            if (circled.includes(i)) {
+                const lw = String(lab).length * 13 + 26;
+                g += rotate
+                    ? `<rect transform="translate(${xAt(i)},${T + ph + 30}) rotate(-35)" x="${-lw + 10}" y="-28" width="${lw}" height="40" rx="20" fill="none" stroke="${SIM_RING}" stroke-width="3"/>`
+                    : `<rect x="${xAt(i) - lw / 2}" y="${T + ph + 12}" width="${lw}" height="40" rx="20" fill="none" stroke="${SIM_RING}" stroke-width="3"/>`;
+            }
             g += rotate
                 ? `<text transform="translate(${xAt(i)},${T + ph + 30}) rotate(-35)" text-anchor="end" font-size="24" fill="#475569">${esc(lab)}</text>`
                 : `<text x="${xAt(i)}" y="${T + ph + 40}" text-anchor="middle" font-size="24" fill="#475569">${esc(lab)}</text>`;
@@ -827,7 +834,7 @@
     const blue = (t) => BLUES[Math.max(0, Math.min(BLUES.length - 1, Math.round((Number.isFinite(t) ? t : 1) * (BLUES.length - 1))))];
 
     // Column chart: one bar per value (0–1), optional value labels on top and a dashed average line.
-    function columnChart({ values, labels, fills, w, h, avg = null, valueLabels = false, labelSize = 24, gapRatio = 0.22, centers = null, barW = null }) {
+    function columnChart({ values, labels, fills, w, h, avg = null, valueLabels = false, labelSize = 24, gapRatio = 0.22, centers = null, barW = null, circled = [] }) {
         const T = valueLabels ? 44 : 8, B = labelSize + 18;
         const ph = h - T - B, n = values.length;
         const slot = w / Math.max(1, n), bw = barW || slot * (1 - gapRatio);
@@ -839,11 +846,21 @@
                 g += `<rect x="${x.toFixed(1)}" y="${(T + ph - bh).toFixed(1)}" width="${bw.toFixed(1)}" height="${bh.toFixed(1)}" fill="${fills[i]}" rx="3"/>`;
                 if (valueLabels) g += `<text x="${(x + bw / 2).toFixed(1)}" y="${(T + ph - bh - 12).toFixed(1)}" text-anchor="middle" font-size="${labelSize}" font-weight="700" fill="#1e293b">${esc(fmtPct(v))}</text>`;
             }
+            if (circled.includes(i)) {
+                const rw = Math.max(labelSize * 1.5, String(labels[i]).length * labelSize * 0.62 + labelSize * 0.7);
+                g += `<rect x="${(x + bw / 2 - rw / 2).toFixed(1)}" y="${(T + ph + 4).toFixed(1)}" width="${rw.toFixed(1)}" height="${(labelSize * 1.45).toFixed(1)}" rx="${(labelSize * 0.72).toFixed(1)}" fill="none" stroke="${SIM_RING}" stroke-width="2.5"/>`;
+            }
             g += `<text x="${(x + bw / 2).toFixed(1)}" y="${T + ph + labelSize + 8}" text-anchor="middle" font-size="${labelSize}" fill="#475569">${esc(labels[i])}</text>`;
         });
         if (avg !== null) g += `<line x1="0" x2="${w}" y1="${(T + ph - ph * avg).toFixed(1)}" y2="${(T + ph - ph * avg).toFixed(1)}" stroke="#92400e" stroke-width="3" stroke-dasharray="10 8"/>`;
         return `<svg viewBox="0 0 ${w} ${h}" width="${w}" height="${h}" role="img" font-family="DM Sans, system-ui, sans-serif">${g}</svg>`;
     }
+
+    // Stands thrown as sim pairs (English Sporting) get an orange ring round their number.
+    const SIM_RING = '#f97316';
+    const simIdx = (m) => m.stands.map((st, i) => (st.sim ? i : -1)).filter(i => i >= 0);
+    const simKey = (m) => (simIdx(m).length ? `<span class="dk-sim-key"><svg width="24" height="24" viewBox="0 0 24 24" style="display:inline-block;vertical-align:-4px;margin-right:6px"><circle cx="12" cy="12" r="10" fill="none" stroke="${SIM_RING}" stroke-width="3"/></svg>ringed = sim pairs</span>` : '');
+    const simNote = (m) => (simIdx(m).length ? `\nRinged ${m.SL.toLowerCase()} numbers: pairs thrown as sim pairs (${simIdx(m).map(i => m.stands[i].id).join(', ')}).` : '');
 
     // "100 Registered Sporting": the round's clay count and the discipline's short name.
     const SHORT_DISCIPLINE = { sporting: 'Sporting', sportrap: 'Sportrap', compak: 'Compak Sporting', skeet: 'Skeet' };
@@ -1050,10 +1067,10 @@
                 <h2 class="dk-h">${SL} by ${SL.toLowerCase()}${m.nStands > perPage ? ` <span class="dk-dim">(${start + 1}–${Math.min(start + perPage, m.nStands)})</span>` : ''}</h2>
                 <div class="dk-sub dk-sub-row"><span>Hits / clays for every ${SL.toLowerCase()}; hit rate for the squad and totals</span>${heatLegend()}</div>
                 <div class="dk-grid dk-tight dk-sbs dk-sbs-hits${nS > 6 ? ' dk-sbs-tight' : ''}" style="grid-template-columns:${scols};grid-template-rows:auto repeat(${nS + 1}, ${rowH}px);--hn:${hn}px">
-                    <div class="dk-hd">Shooter</div>${idx.map(si => `<div class="dk-hd dk-c dk-stack"><span>${esc(m.stands[si].id)}</span><span class="dk-dim dk-small">${m.stands[si].targets}${m.stands[si].sim ? ' · SIM' : ''}</span></div>`).join('')}${last ? '<div class="dk-hd dk-c">Total</div>' : ''}
+                    <div class="dk-hd">Shooter</div>${idx.map(si => `<div class="dk-hd dk-c dk-stack"><span class="dk-sim-ring${m.stands[si].sim ? '' : ' dk-ring-off'}">${esc(m.stands[si].id)}</span><span class="dk-dim dk-small">${m.stands[si].targets}</span></div>`).join('')}${last ? '<div class="dk-hd dk-c">Total</div>' : ''}
                     ${m.shooters.map(s => `<div class="dk-strong dk-nowrap">${who(s)}</div>${idx.map(si => cell(s.perStand[si].hits, s.perStand[si].shot, '', false)).join('')}${last ? cell(s.hits, s.shot, 'dk-total-col') : ''}`).join('')}
                     <div class="dk-strong dk-squad-row">Squad</div>${idx.map(si => cell(m.squad.perStand[si].hits, m.squad.perStand[si].shot, 'dk-squad-row')).join('')}${last ? cell(m.squad.hits, m.squad.shot, 'dk-total-col dk-squad-row') : ''}
-                </div>`,
+                </div>${simKey(m) ? `<div class="dk-note">${simKey(m)}</div>` : ''}`,
                 idx.map(si => `${m.standName(si)}: ` + m.shooters.map(s => `${s.name} ${s.perStand[si].hits}/${s.perStand[si].shot}`).join(', ') + ` | squad ${line(si)} (${fmtPct(rates[si])})`).join('\n')
                 );
         }
@@ -1077,14 +1094,14 @@
                 const cw = cols === 2 ? 820 : 530;
                 add(pi % 2 ? 'dk-alt' : '', `
                     <h2 class="dk-h">Shooter profiles${pages.length > 1 ? ` <span class="dk-dim">(${pi + 1}/${pages.length})</span>` : ''}</h2>
-                    <div class="dk-legend dk-prof-legend"><span><i style="background:#16a34a"></i>Clean ${SL.toLowerCase()}</span><span><i style="background:linear-gradient(90deg, ${BLUES[0]}, ${BLUES[BLUES.length - 1]})"></i>At or above squad average (darker = higher)</span><span><i style="background:#dc2626"></i>Below squad average</span><span><i class="dk-dash"></i>Squad average (${fmtPct(avg)})</span></div>
+                    <div class="dk-legend dk-prof-legend"><span><i style="background:#16a34a"></i>Clean ${SL.toLowerCase()}</span><span><i style="background:linear-gradient(90deg, ${BLUES[0]}, ${BLUES[BLUES.length - 1]})"></i>At or above squad average (darker = higher)</span><span><i style="background:#dc2626"></i>Below squad average</span><span><i class="dk-dash"></i>Squad average (${fmtPct(avg)})</span>${simKey(m)}</div>
                     <div class="dk-profiles" style="grid-template-columns:repeat(${cols}, 1fr)">
                         ${group.map(s => {
                             const clean = cleanStands(m, s);
                             const [f, b] = halves(s);
                             return `<div class="dk-profile">
                                 <div class="dk-prof-head"><span class="dk-prof-name dk-line">${who(s)}</span><span class="dk-prof-score">${s.hits}<span class="dk-dim">/${s.shot}</span></span></div>
-                                ${columnChart({ values: s.standPcts, labels: m.stands.map(st => st.id), fills: m.stands.map((_, si) => fill(s, si)), w: cw - 48, h: group.length > 3 ? 100 : cols === 2 ? 160 : 200, avg, labelSize: m.nStands > 13 ? 18 : 22, gapRatio: 0.18 })}
+                                ${columnChart({ values: s.standPcts, labels: m.stands.map(st => st.id), fills: m.stands.map((_, si) => fill(s, si)), w: cw - 48, h: group.length > 3 ? 100 : cols === 2 ? 160 : 200, avg, labelSize: m.nStands > 13 ? 18 : 22, gapRatio: 0.18, circled: simIdx(m) })}
                                 <div class="dk-prof-stats">
                                     <div><span class="dk-dim">Longest run</span><strong>${s.hitStreak.len}</strong><span class="dk-dim">${s.hitStreak.len ? esc(`${SL === 'Station' ? 'Stn' : 'St'} ${shortPos(m, s.hitStreak.from)} → ${shortPos(m, s.hitStreak.to)}`) : '&nbsp;'}</span></div>
                                     <div><span class="dk-dim">Clean ${SL.toLowerCase()}s</span><strong>${clean.length}</strong><span class="dk-dim">${clean.length ? esc(clean.map(si => m.stands[si].id).join(', ')) : 'none'}</span></div>
@@ -1096,7 +1113,7 @@
                         }).join('')}
                     </div>`,
                     group.map(s => { const [f, b] = halves(s); const c = cleanStands(m, s); return `${s.name}: ${s.hits}/${s.shot}; longest run ${s.hitStreak.len}; clean ${SL.toLowerCase()}s ${c.length ? c.map(si => m.stands[si].id).join(', ') : 'none'}; first half ${f}, second half ${b}; longest miss streak ${s.missStreak.len}${(() => { const bw = bestWorst(s); return bw ? `; best ${m.standName(bw.b)} ${fmtPct(s.standPcts[bw.b])}, worst ${m.standName(bw.w)} ${fmtPct(s.standPcts[bw.w])}` : ''; })()}. Verdict: ${verdict(s)}`; }).join('\n')
-                    + `\nGreen = clean ${SL.toLowerCase()}, blue = at or above the squad average (darker = higher), red = below it. Dashed line = squad average ${fmtPct(avg)}.`);
+                    + `\nGreen = clean ${SL.toLowerCase()}, blue = at or above the squad average (darker = higher), red = below it. Dashed line = squad average ${fmtPct(avg)}.` + simNote(m));
             });
         }
 
@@ -1115,21 +1132,21 @@
                 series: m.shooters.map(s => ({ colour: s.colour, marker: s.marker, values: s.standPcts })),
                 xLabels, yMax: 1, yTicks: [0, 0.25, 0.5, 0.75, 1], yFmt: v => `${v * 100}%`, yTitle: 'Hit rate',
                 highlights: [...disasters.map(i => ({ i, fill: '#ef4444' })), ...(bestSt !== undefined ? [{ i: bestSt, fill: '#16a34a' }] : [])],
-                height: lineH
+                height: lineH, circled: simIdx(m)
             })}</div>
-            <div class="dk-keys">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}</div>
+            <div class="dk-keys">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}${simKey(m) ? `<div>${simKey(m)}</div>` : ''}</div>
             ${shared || showChart ? `<div class="dk-note dk-shared-note"><span>${shared ? 'Where lines meet on the same value they are drawn side by side.' : ''}</span>${showChart ? `<strong>Below: squad hit rate per ${SL.toLowerCase()}</strong>` : ''}</div>` : ''}
             ${showChart ? (() => {
                 // Same x positions as the line chart above (L = 130, R = 90 on a 1728 width), so each stand lines up.
                 const nn = m.nStands, pw = 1728 - 220, step = nn > 1 ? pw / (nn - 1) : pw;
                 const centers = m.stands.map((_, i) => (nn === 1 ? 130 + pw / 2 : 130 + step * i));
-                return `<div class="dk-chart dk-squad-chart">${columnChart({ values: rates, labels: m.stands.map(st => st.id), fills, w: 1728, h: squadChartH, valueLabels: true, labelSize: m.nStands > 16 ? 20 : 24, centers, barW: Math.min(160, step * 0.7) })}</div>`;
+                return `<div class="dk-chart dk-squad-chart">${columnChart({ values: rates, labels: m.stands.map(st => st.id), fills, w: 1728, h: squadChartH, valueLabels: true, labelSize: m.nStands > 16 ? 20 : 24, centers, barW: Math.min(160, step * 0.7), circled: simIdx(m) })}</div>`;
             })() : ''}`,
             m.shooters.map(s => `${s.name}: ` + s.standPcts.map((p, si) => `${m.standName(si)} ${fmtPct(p)}`).join(', ')).join('\n')
             + (disasters.length ? `\nShaded red: ${disasters.map(i => `${m.standName(i)} (squad ${fmtPct(m.squad.perStand[i].rate)})`).join(', ')}.` : '')
             + (bestSt !== undefined ? `\nShaded green: ${m.standName(bestSt)}, the squad's best (${fmtPct(m.squad.perStand[bestSt].rate)}).` : '')
             + '\n' + played.map(si => `${m.standName(si)}: squad ${line(si)} (${fmtPct(rates[si])})`).join(', ')
-            + (showChart ? '\nColumns: squad hit rate per stand. Green = best stand, red = worst stand, the rest in blue (darker = higher).' : ''));
+            + (showChart ? '\nColumns: squad hit rate per stand. Green = best stand, red = worst stand, the rest in blue (darker = higher).' : '') + simNote(m));
 
         // 7. Running total
         const leadNotes = [];
@@ -1155,9 +1172,9 @@
             <div class="dk-chart">${lineChart({
                 series: m.shooters.map(s => ({ colour: s.colour, marker: s.marker, values: s.cumulative })),
                 xLabels, yMax: yMaxCum, yTicks: Array.from({ length: yMaxCum / step + 1 }, (_, i) => i * step), yFmt: v => `${v}`, yTitle: 'Hits',
-                notes: cumNotes, height: 600
+                notes: cumNotes, height: 600, circled: simIdx(m)
             })}</div>
-            <div class="dk-keys">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong> ${s.hits}</div>`).join('')}</div>${sharedNote(m.shooters.map(s => ({ values: s.cumulative })))}`,
+            <div class="dk-keys">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong> ${s.hits}</div>`).join('')}${simKey(m) ? `<div>${simKey(m)}</div>` : ''}</div>${sharedNote(m.shooters.map(s => ({ values: s.cumulative })))}`,
             m.shooters.map(s => `${s.name}: ${s.cumulative.join(' → ')}`).join('\n')
             + (leadNotes.length ? `\nLead changes: ${leadNotes.map(n => `${m.standName(n.si)} ${n.text}`).join('; ')}.` : '\nNo lead changes.'));
 
@@ -1260,7 +1277,7 @@
                 const st = s.rawStands[si] || { hits: [], groups: [] };
                 const startOf = new Set((st.groups || []).map(g => g.idx[0]));
                 const simAt = new Set((st.groups || []).filter(g => g.kind === 'sim pair').flatMap(g => g.idx));
-                const out = st.hits.map((h, i) => ({ h, gap: i > 0 && startOf.has(i), sim: simAt.has(i) }));
+                const out = st.hits.map((h, i) => ({ h, gap: i > 0 && startOf.has(i), sim: !m.stands[si].sim && simAt.has(i) }));
                 const opt = s.seq.find(e => e.si === si && e.clay === 'OPT');
                 if (opt) out.push({ h: opt.hit, gap: true, opt: true });
                 return out;
@@ -1287,10 +1304,10 @@
                 const anySim = group.some(s => sts.some(si => marksFor(s, si).some(x => x.sim)));
                 add('dk-alt', `
                     <h2 class="dk-h">Score check${nPages > 1 ? ` <span class="dk-dim">(${page}/${nPages})</span>` : ''}</h2>
-                    <div class="dk-sub">Every mark as scored (/ = hit, O = miss, · = not shot${anySim ? ', underlined = sim pair' : ''}) against each ${SL.toLowerCase()} total. ${nChecks} ${SL.toLowerCase()} totals checked: ${nOk === nChecks ? `all ${nChecks} match` : `${nOk} match, ${nChecks - nOk} don't`}.</div>
+                    <div class="dk-sub">Every mark as scored (/ = hit, O = miss, · = not shot${anySim ? ', underlined = sim pair' : ''}${sts.some(si => m.stands[si].sim) ? `, ringed ${SL.toLowerCase()} = sim pairs` : ''}) against each ${SL.toLowerCase()} total. ${nChecks} ${SL.toLowerCase()} totals checked: ${nOk === nChecks ? `all ${nChecks} match` : `${nOk} match, ${nChecks - nOk} don't`}.</div>
                     <div class="dk-check" style="grid-template-columns:${cols}">
                         <div class="dk-hd">${SL}</div><div class="dk-hd dk-c">Birds</div>${group.map(s => `<div class="dk-hd dk-check-name dk-check-sep">${esc(s.name)}</div><div class="dk-hd"></div>`).join('')}<div class="dk-hd"></div>
-                        ${sts.map(si => `<div class="dk-strong">${esc(m.stands[si].id)}</div><div class="dk-c dk-dim">${m.stands[si].targets}</div>${group.map(s => `<div class="dk-marks dk-check-sep">${markHtml(marksFor(s, si))}</div><div class="dk-check-tot">${s.perStand[si].hits} <span class="${checks[s.k][si] ? 'dk-good' : 'dk-bad'}">${checks[s.k][si] ? '✓' : '✗'}</span></div>`).join('')}<div></div>`).join('')}
+                        ${sts.map(si => `<div class="dk-strong"><span class="dk-sim-ring${m.stands[si].sim ? '' : ' dk-ring-off'}">${esc(m.stands[si].id)}</span></div><div class="dk-c dk-dim">${m.stands[si].targets}</div>${group.map(s => `<div class="dk-marks dk-check-sep">${markHtml(marksFor(s, si))}</div><div class="dk-check-tot">${s.perStand[si].hits} <span class="${checks[s.k][si] ? 'dk-good' : 'dk-bad'}">${checks[s.k][si] ? '✓' : '✗'}</span></div>`).join('')}<div></div>`).join('')}
                         ${lastRows ? `<div class="dk-strong dk-check-total">Total</div><div class="dk-check-total"></div>${group.map(s => `<div class="dk-check-total dk-check-sep"></div><div class="dk-check-total dk-strong">${s.hits}</div>`).join('')}<div class="dk-check-total"></div>` : ''}
                     </div>
                     <div class="dk-footnote">Totals cross-checked three ways (${SL.toLowerCase()} sums, clay-by-clay count, running total): ${totalsOk ? 'all agree ✓' : 'mismatch found ✗'}. Squad ${m.squad.hits} = ${m.shooters.map(s => s.hits).join(' + ')}.${incomplete.length ? ` Not shot: ${esc(joinNames(incomplete.map(s => `${s.name} (${s.unshot})`)))}, left out of every rate.` : ''}${D.optionLabel ? ' The option target is shown last on the station it was taken.' : ''}</div>`,
@@ -1511,6 +1528,10 @@
         .dk-check > div { padding: 0 10px; line-height: 1.2; border-bottom: 1px solid #dde1e7; display: flex; align-items: center; white-space: nowrap; }
         .dk-check > .dk-hd { font-size: 24px; padding-bottom: 6px; }
         .dk-marks { font-weight: 700; letter-spacing: 0; padding-left: 22px !important; }
+        .dk-sim-ring { display: inline-flex; align-items: center; justify-content: center; min-width: 1.6em; height: 1.6em; padding: 0 0.3em; border: 3px solid #f97316; border-radius: 999px; line-height: 1; }
+        .dk-ring-off { border-color: transparent; }
+        .dk-check .dk-sim-ring { height: 1.3em; min-width: 1.3em; padding: 0 0.2em; border-width: 2.5px; box-sizing: border-box; }
+        .dk-sim-key { white-space: nowrap; color: #475569; } .dk-sim-key .dk-sim-ring { font-size: 0.75em; height: 1.4em; min-width: 1.4em; border-width: 2px; margin-right: 4px; color: #1e293b; vertical-align: 0.1em; }
         .dk-mk { display: inline-block; width: 19px; text-align: center; border-bottom: 4px solid transparent; } .dk-mk-sim { border-bottom-color: #f97316; } .dk-mk-gap { margin-left: 6px; }
         .dk-mk-hit { color: #15803d; } .dk-mk-miss { color: #dc2626; } .dk-mk-none { color: #94a3b8; }
         .dk-check-name { padding-left: 22px !important; }
