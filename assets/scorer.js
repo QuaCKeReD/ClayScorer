@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (clay by clay shown)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (Compak 6 traps)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -538,13 +538,21 @@
                 return normalized;
             });
         }
+        // Rounds saved when the default presentation count was higher (Compak had 7, now 6)
+        // keep the extra presentations they use: a description, or a stand menu / shooter map entry.
+        const highest = (vals) => vals.reduce((m, v) => { const n = parseInt(v, 10); return n > m ? n : m; }, 0);
+        const usedCount = Math.max(0,
+            ...current.map(st => (Array.isArray(st.clayMeta) ? st.clayMeta.reduce((m, meta, i) => (isClayMetaEmpty(meta) ? m : i + 1), 0) : 0)),
+            ...Object.values(state?.standPresentation || {}).map(v => highest(Array.isArray(v) ? v : [])),
+            ...Object.values(state?.presentationMap || {}).flatMap(byStand => Object.values(byStand || {}).map(v => highest(Array.isArray(v) ? v : []))));
         return D.fixedStands.map((fixed, idx) => {
             const existing = current.find(st => st.id === fixed.id) || current[idx] || {};
+            const keepCount = existing.presentationCount || (D.presentationCount && usedCount > D.presentationCount ? usedCount : 0);
             const normalized = {
                 ...fixed,
                 extraClay: !!fixed.extraClay,
                 description: HAS_STAND_DESCRIPTIONS ? (existing.description || fixed.description || '') : '',
-                ...(existing.presentationCount ? { presentationCount: existing.presentationCount } : {})
+                ...(keepCount ? { presentationCount: keepCount } : {})
             };
             normalized.clayMeta = normalizeClayMeta(existing.clayMeta || fixed.clayMeta, presentationCountForStand(normalized));
             return normalized;

@@ -133,7 +133,7 @@ A **round** (R1–R5) is one pass of the squad. Each shooter starts each round o
 
 **Course setup**, the panel under Round setup, describes the course:
 
-1. **Presentations.** Describe each presentation (trap) once for the whole course, because every stand shoots from the same traps (see [section 5](#5-describing-clay-presentations)). Compak has seven presentations (1/A–7/G) by default; **+ Presentation** adds another.
+1. **Presentations.** Describe each presentation (trap) once for the whole course, because every stand shoots from the same traps (see [section 5](#5-describing-clay-presentations)). Compak has six presentations (1/A–6/F, one for each trap) by default; **+ Presentation** adds another.
 2. **Stands.** Pick a stand; each button shows its menu, or *no menu*. Type the stand's **menu**, in shooting order, for example **A, E+F, C&D**:
    - a letter on its own is a **single**,
    - **E+F** is a pair **on report**,

@@ -25,7 +25,7 @@ ClayScorer Pro — a static, offline-capable Progressive Web App for scoring CPS
   - **Any user-visible change** (new/changed feature, control, label, default, behaviour): update `docs/USER_GUIDE.md` in the same change, and regenerate its screenshots (`docs/tools/generate-docs.sh guide`) if the UI they show changed. If a new feature deserves a screenshot, add it to `docs/tools/generate-guide-screenshots.js`.
   - **Any output change** (PDF print view, scorecard/presentations images, `generateExportGrid`, `exportPresentationsHtml`, clay descriptions, `#capture-*` / print CSS): regenerate `docs/example-outputs.pdf` (`docs/tools/generate-docs.sh examples`).
   - `docs/tools/generate-docs.sh` with no argument does both. Needs Docker only (~3–4 min); look at the results before committing.
-- **When you change what's cached, bump `CACHE_NAME` in `service_worker.js`** (currently `clayscorer-v75`) so installed PWAs pick up the new bundle instead of serving stale cache. The `activate` handler deletes old cache names. `scorer.js` also logs a `SCORER_BUILD` banner on load — bumping that string when you ship changes gives you a quick DevTools signal that the page is running the new code (not a stale SW-cached copy).
+- **When you change what's cached, bump `CACHE_NAME` in `service_worker.js`** (currently `clayscorer-v76`) so installed PWAs pick up the new bundle instead of serving stale cache. The `activate` handler deletes old cache names. `scorer.js` also logs a `SCORER_BUILD` banner on load — bumping that string when you ship changes gives you a quick DevTools signal that the page is running the new code (not a stale SW-cached copy).
 - The SW pre-caches same-origin files with `cache.addAll`. If you add new app shell assets, put them in `LOCAL_ASSETS`.
 
 ## Architecture
@@ -53,6 +53,7 @@ Each discipline HTML declares its config inline. Shape:
 Notable per-discipline choices:
 - **ESP** uses `fixedStands: null` + `defaults/targetOptions`, so setup lets the user pick stand count (1–40, default 10, `MAX_STANDS`) and per-stand pair count (2–6 pairs, default 3) plus toggle a +1 extra clay per stand.
 - **STR / CSP** hard-code 5 stands × 5 targets = 25.
+- **Presentation counts**: STR 5 (A–E), CSP 6 (A–F, one per trap; it was 7 — `normalizeStands` keeps a higher `presentationCount` on older rounds that describe or use the extra ones).
 - **STR / CSP stand menu**: Course setup › Shooting order has the picked stand's menu box (`setStandMenu`, `parseStandMenu`, `applyStandMenu`, `standMenuText`): `A, E+F, C&D` = single, report pair, sim pair (digits also accepted), must total `standTargets`; letters beyond `presentationCountForStand` error on STR, extend `stand.presentationCount` on CSP. It writes `standFormat` / `standPresentation`; pair chips toggle report/sim (`toggleStandMenuPair`); the per-clay selects are always shown under a "Clay by clay" label.
 - **ESK** hard-codes 7 stations × the standard 25-target CPSA sequence with per-target `labels` (`H`, `L`, `H+L`, `L+H`) that the engine renders under each score button.
 
