@@ -131,15 +131,15 @@ On each stand, under **Pairs on this stand**, choose 2–6 pairs. Switch on **Ex
 
 A **round** (R1–R5) is one pass of the squad. Each shooter starts each round on a physical **stand** (1–5); the stand picker next to each name sets this. By default shooters rotate one stand per round.
 
-**Course setup**, the panel under Round setup, is where you describe the course one physical stand at a time. Pick a stand at the top; each button shows how many presentations are described and whether the stand has a menu. Then:
+**Course setup**, the panel under Round setup, describes the course:
 
-1. **Presentations.** Describe each presentation on that stand (see [section 5](#5-describing-clay-presentations)). Compak has seven presentations (1/A–7/G) by default; **+ Presentation** adds another.
-2. **Shooting order.** Type the stand's **menu**, in shooting order, for example **A, E+F, C&D**:
+1. **Presentations.** Describe each presentation (trap) once for the whole course, because every stand shoots from the same traps (see [section 5](#5-describing-clay-presentations)). Compak has seven presentations (1/A–7/G) by default; **+ Presentation** adds another.
+2. **Stands.** Pick a stand; each button shows its menu, or *no menu*. Type the stand's **menu**, in shooting order, for example **A, E+F, C&D**:
    - a letter on its own is a **single**,
    - **E+F** is a pair **on report**,
    - **C&D** is a **sim pair**.
 
-The menu must add up to the stand's clays (5). On Compak, a letter past the last presentation adds presentations up to it; Sportrap has A–E. Under the box, each pair is shown as a button: tap it to switch between on report and sim. **Clay by clay** opens the same settings one clay at a time (**Single**, **On report** or **Sim pair**, and a presentation for each clay). The scoring rows follow that layout, and each box shows its presentation letter. Course setup folds away once scoring starts; tap its heading to open it again.
+The menu must add up to the stand's clays (5). On Compak, a letter past the last presentation adds presentations up to it for the course; Sportrap has A–E. Under the box, each pair is shown as a button: tap it to switch between on report and sim. **Clay by clay** opens the same settings one clay at a time (**Single**, **On report** or **Sim pair**, and a presentation for each clay). The scoring rows follow that layout, and each box shows its presentation letter. Course setup folds away once scoring starts; tap its heading to open it again.
 
 <img src="guide/sportrap-presentations.png" width="300" alt="Sportrap course setup: presentations">
 
@@ -168,7 +168,7 @@ A shooter who is straight after 24 targets takes the option on station 7.
 You can record how each clay is presented. It's optional, and it doesn't affect scores. The descriptions appear in the app and on a separate page of the printed and shared scorecards.
 
 - **English Sporting:** the **Clay presentation** section sits in each stand's scoring card, with one button per clay (Clay 1, Clay 2, and Extra for a +1). The heading shows how many clays are described, e.g. *2/3 described*. Tap the heading to show or hide the section; each device remembers your choice.
-- **Sportrap and Compak:** use **Course setup › Presentations**, which describes presentations A, B, C… for the stand picked at the top of the panel.
+- **Sportrap and Compak:** use **Course setup › Presentations**, which describes presentations A, B, C… once for the whole course. The printed and shared scorecards list them once, followed by each stand's menu.
 
 Tap a clay to open its description window:
 

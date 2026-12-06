@@ -86,6 +86,10 @@ const META_POOL = [
         });
         goTo(0);
       }
+      // Sportrap / Compak: a menu for each stand
+      if (['sportrap', 'compak'].includes(window.DISCIPLINE.id)) {
+        ['A, B+C, D&E', 'B, C+D, E&A', 'C, D+E, A&B', 'D, E+A, B&C', 'E, A+B, C&D'].forEach((m, i) => setStandMenu(i + 1, m));
+      }
       // Scores: every target for every shooter
       const shooters = st().shooters;
       st().stands.forEach(stand => {

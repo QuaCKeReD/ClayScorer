@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (course setup)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (course-wide presentations)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1264,6 +1264,7 @@
     // the dialog was showing, then applies the tap as a plain selection.
     window.toggleClayMeta = (targetIdx, key, opt) => {
         if (state.isLocked || !HAS_STAND_DESCRIPTIONS) return;
+        if (HAS_PRESENTATION_MAP) adoptCourseView();
         const st = clayMetaStand();
         if (!st) return;
         st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
@@ -1293,6 +1294,7 @@
         if (key === 'clayFace' && meta.clayFace === 'Edge') meta.clayVisibility = '';
         refreshClayMetaControl(targetIdx, meta);
         updateClayMetaCount(st);
+        shareCoursePresentations();
         save();
     };
 
@@ -1336,12 +1338,43 @@
         save(); render();
     };
 
-    // ---- Course setup (STR/CSP): one panel per physical stand — its presentations, then its
-    // menu. courseStandIdx is the stand being edited (UI only); until one is picked it follows
-    // the round on screen. ESP's clay dialog always edits the active stand.
+    // ---- Course setup (STR/CSP): the course's presentations first (shared by every stand —
+    // all stands shoot from the same traps), then each stand's menu. Presentations are still
+    // stored per stand (stand.clayMeta / presentationCount, read by the exports and deck), so
+    // edits are written to every stand; stand 1 is the copy shown. courseStandIdx is the stand
+    // whose menu is shown (UI only; until one is picked it follows the round on screen).
+    // ESP's clay dialog edits the active stand.
     let courseStandIdx = null;
-    const clayMetaStand = () => state.stands[HAS_PRESENTATION_MAP && courseStandIdx !== null && state.stands[courseStandIdx] ? courseStandIdx : state.activeIdx];
-    window.pickCourseStand = (i) => { closeClayMetaControls(); courseStandIdx = i; render(); };
+    const clayMetaStand = () => (HAS_PRESENTATION_MAP ? state.stands[0] : state.stands[state.activeIdx]);
+    // Rounds from before presentations were course-wide may have them on other stands:
+    // the course list takes stand 1's, filling gaps from the first stand that has one.
+    function courseStandView() {
+        const src = state.stands[0];
+        const count = Math.max(...state.stands.map(x => presentationCountForStand(x)));
+        const metas = state.stands.map(x => normalizeClayMeta(x.clayMeta, count));
+        const clayMeta = metas[0].map((m, i) => (isClayMetaEmpty(m) ? (metas.find(ms => !isClayMetaEmpty(ms[i])) || metas[0])[i] : m));
+        return { ...src, presentationCount: count > presentationCountForStand(src) || src.presentationCount ? count : undefined, clayMeta };
+    }
+    // Before the first course-wide edit, move that merged list onto stand 1.
+    function adoptCourseView() {
+        const v = courseStandView();
+        const src = state.stands[0];
+        if (v.presentationCount) src.presentationCount = v.presentationCount;
+        src.clayMeta = v.clayMeta.map(m => JSON.parse(JSON.stringify(m)));
+    }
+    const menuStand = () => state.stands[courseStandIdx !== null && state.stands[courseStandIdx] ? courseStandIdx : state.activeIdx];
+    window.pickCourseStand = (i) => { courseStandIdx = i; render(); };
+    // Copy the course presentations (from stand 1) to every other stand.
+    function shareCoursePresentations() {
+        if (!HAS_PRESENTATION_MAP) return;
+        const src = state.stands[0];
+        const count = presentationCountForStand(src);
+        src.clayMeta = normalizeClayMeta(src.clayMeta, count);
+        state.stands.slice(1).forEach(x => {
+            if (src.presentationCount) x.presentationCount = src.presentationCount; else delete x.presentationCount;
+            x.clayMeta = src.clayMeta.map(m => JSON.parse(JSON.stringify(m)));
+        });
+    }
 
     // ---- Stand menu (STR/CSP): the stand's throws as text, e.g. "A, E+F, C&D" —
     // a letter is a single, "+" a pair on report, "&" a sim pair. Sets the stand's format and
@@ -1382,9 +1415,12 @@
         const formats = getStandFormatMap(stand);
         const pres = getStandPresentationMap(stand);
         const top = Math.max(...groups.flatMap(g => g.letters));
-        if (top > presentationCountForStand(stand)) {   // Compak: a new letter adds presentations
-            stand.presentationCount = top;
-            stand.clayMeta = normalizeClayMeta(stand.clayMeta, top);
+        if (top > presentationCountForStand(stand)) {   // Compak: a new letter adds presentations (course-wide)
+            adoptCourseView();
+            const src = state.stands[0];
+            src.presentationCount = top;
+            src.clayMeta = normalizeClayMeta(src.clayMeta, top);
+            shareCoursePresentations();
         }
         let i = 0;
         groups.forEach(g => g.letters.forEach(n => { formats[i] = g.kind === 'single' ? 'single' : g.kind; pres[i] = n; i++; }));
@@ -1415,9 +1451,11 @@
 
     window.addPresentationOption = () => {
         if (state.isLocked || D.id !== 'compak') return;
+        adoptCourseView();
         const st = clayMetaStand();
         st.presentationCount = presentationCountForStand(st) + 1;
         st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
+        shareCoursePresentations();
         render(); save();
     };
 
@@ -2075,9 +2113,14 @@
     // Empty string when nothing is described (so no blank page / extra image).
     function exportPresentationsHtml(isShare) {
         if (!HAS_STAND_DESCRIPTIONS) return '';
-        const blocks = state.stands
-            .map(st => ({ st, lines: standPresentationLines(st) }))
-            .filter(b => b.lines.length);
+        // STR/CSP: one course-wide list, then each stand's menu.
+        const blocks = HAS_PRESENTATION_MAP
+            ? [{ title: 'Course', lines: standPresentationLines(courseStandView()) },
+               { title: `${PHYSICAL_STAND_LABEL} menus`, lines: state.stands.filter(x => standMenuText(x)).map(x => `${PHYSICAL_STAND_LABEL} ${x.id}: ${standMenuText(x)}`) }]
+                .filter(b => b.lines.length)
+            : state.stands
+                .map(st => ({ title: `${ROUND_LABEL} ${st.id}${st.extraClay ? ' (+1)' : ''}`, lines: standPresentationLines(st) }))
+                .filter(b => b.lines.length);
         if (!blocks.length) return '';
         const ground = escapeHtml(state.ground || 'N/A');
         const date = escapeHtml(yyyymmdd(state.date) || 'N/A');
@@ -2097,8 +2140,8 @@
                 </div>
                 ${event ? `<div class="print-event"><strong>EVENT:</strong> ${event}</div>` : ''}`;
         const size = isShare ? '12pt' : '8.5pt';
-        const list = blocks.map(({ st, lines }) => `<div style="margin-bottom:${isShare ? '14px' : '5pt'}; page-break-inside:avoid; break-inside:avoid;">
-                <div style="font-weight:bold; font-size:${isShare ? '13pt' : '9.5pt'};">${escapeHtml(ROUND_LABEL)} ${st.id}${st.extraClay ? ' (+1)' : ''}</div>
+        const list = blocks.map(({ title: blockTitle, lines }) => `<div style="margin-bottom:${isShare ? '14px' : '5pt'}; page-break-inside:avoid; break-inside:avoid;">
+                <div style="font-weight:bold; font-size:${isShare ? '13pt' : '9.5pt'};">${escapeHtml(blockTitle)}</div>
                 <ul style="margin:${isShare ? '3px' : '1pt'} 0 0; padding-left:${isShare ? '28px' : '14pt'}; list-style:disc;">
                     ${lines.map(l => `<li style="margin:${isShare ? '2px' : '0.5pt'} 0;">${escapeHtml(l)}</li>`).join('')}
                 </ul>
@@ -2568,8 +2611,7 @@
                     <div id="course-summary" class="mt-1 pl-6 text-sm font-semibold text-slate-800"></div>
                 </summary>
                 <div class="px-3 pb-3 pt-2 space-y-3 border-t border-slate-100">
-                    <p class="text-xs text-slate-600">For each ${PHYSICAL_STAND_LABEL.toLowerCase()}: describe its presentations, then type its menu. A <strong>round</strong> (R1–R${state.stands.length}) is one pass of the squad; each shooter starts each round on a physical ${PHYSICAL_STAND_LABEL.toLowerCase()} (1–${physicalStandCount()}).</p>
-                    <div id="course-stand-picker" class="flex gap-1.5 overflow-x-auto scrollbar-hide" role="tablist" aria-label="${PHYSICAL_STAND_LABEL}s"></div>
+                    <p class="text-xs text-slate-600">Describe the course's presentations, then type each ${PHYSICAL_STAND_LABEL.toLowerCase()}'s menu. A <strong>round</strong> (R1–R${state.stands.length}) is one pass of the squad; each shooter starts each round on a physical ${PHYSICAL_STAND_LABEL.toLowerCase()} (1–${physicalStandCount()}).</p>
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-1.5">
                             <div class="${SECTION_HEAD}">1. Presentations</div>
@@ -2578,8 +2620,9 @@
                         <div id="fixed-presentation-controls" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
                     </div>
                     <div>
-                        <div class="${SECTION_HEAD} mb-1">2. Shooting order</div>
-                        <p class="text-xs text-slate-600 mb-1.5">Type the menu, e.g. <strong>A, E+F, C&amp;D</strong>: a letter is a single, <strong>+</strong> a pair on report, <strong>&amp;</strong> a sim pair. Tap a pair to switch report / sim.</p>
+                        <div class="${SECTION_HEAD} mb-1">2. ${PHYSICAL_STAND_LABEL}s</div>
+                        <div id="course-stand-picker" class="flex gap-1.5 overflow-x-auto scrollbar-hide mb-2" role="tablist" aria-label="${PHYSICAL_STAND_LABEL}s"></div>
+                        <p class="text-xs text-slate-600 mb-1.5">Type the ${PHYSICAL_STAND_LABEL.toLowerCase()}'s menu in shooting order, e.g. <strong>A, E+F, C&amp;D</strong>: a letter is a single, <strong>+</strong> a pair on report, <strong>&amp;</strong> a sim pair. Tap a pair to switch report / sim.</p>
                         <div id="stand-shot-controls"></div>
                     </div>
                 </div>
@@ -2788,7 +2831,7 @@
         const el = document.getElementById('stand-shot-controls');
         if (!el) return;
         if (!HAS_PRESENTATION_MAP) { el.innerHTML = ''; return; }
-        const standRows = [clayMetaStand()].map(stand => {
+        const standRows = [menuStand()].map(stand => {
             const presentations = getStandPresentationMap(stand);
             const clayHtml = shotGroups(stand, getStandFormatMap(stand)).map(shotIdxs => {
                 const p = shotIdxs[0];
@@ -3116,19 +3159,20 @@
         updateClayMetaCount(st);
         const fixedPresentationEl = document.getElementById('fixed-presentation-controls');
         if (fixedPresentationEl) {
-            const cs = clayMetaStand();
+            const cs = courseStandView();
+            const ms = menuStand();
             fixedPresentationEl.innerHTML = renderClayMetaControls(cs);
             document.getElementById('course-stand-picker').innerHTML = state.stands.map((x, i) => {
-                const on = x === cs;
-                const described = (x.clayMeta || []).filter(m => !isClayMetaEmpty(m)).length;
-                const hasMenu = !!standMenuText(x);
-                return `<button type="button" role="tab" aria-selected="${on}" onclick="pickCourseStand(${i})" class="flex-shrink-0 min-w-[4.5rem] px-2.5 py-1.5 rounded-lg border text-left ${on ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-slate-300 text-slate-800'}">
+                const on = x === ms;
+                const menu = standMenuText(x);
+                return `<button type="button" role="tab" aria-selected="${on}" onclick="pickCourseStand(${i})" class="flex-shrink-0 min-w-[4.5rem] max-w-[9rem] px-2.5 py-1.5 rounded-lg border text-left ${on ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-slate-300 text-slate-800'}">
                     <div class="text-sm font-bold">${PHYSICAL_STAND_LABEL} ${x.id}</div>
-                    <div class="text-[11px] font-semibold ${on ? 'text-orange-100' : 'text-slate-500'}">${described}/${(x.clayMeta || []).length} · ${hasMenu ? 'menu ✓' : 'no menu'}</div>
+                    <div class="text-[11px] font-semibold truncate ${on ? 'text-orange-100' : 'text-slate-500'}">${menu ? escapeHtml(menu) : 'no menu'}</div>
                 </button>`;
             }).join('');
+            const described = (cs.clayMeta || []).filter(m => !isClayMetaEmpty(m)).length;
             const doneStands = state.stands.filter(x => standMenuText(x)).length;
-            document.getElementById('course-summary').textContent = `${doneStands}/${state.stands.length} ${PHYSICAL_STAND_LABEL.toLowerCase()}s have a menu · editing ${PHYSICAL_STAND_LABEL.toLowerCase()} ${cs.id}`;
+            document.getElementById('course-summary').textContent = `${described}/${(cs.clayMeta || []).length} presentations described · ${doneStands}/${state.stands.length} ${PHYSICAL_STAND_LABEL.toLowerCase()}s have a menu`;
         }
         renderScoringControls();
         renderStandFormatControls();
