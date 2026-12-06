@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-03 (ESP up to 40 stands)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (Chondelle, ground search)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -40,7 +40,7 @@
     const STAND_ROTATION_DEFAULT_VERSION = 1;
     const SPORTRAP_STAND_FORMAT_DEFAULT_VERSION = 1;
     const CLAY_META_OPTIONS = {
-        presentation: ['Crosser', 'Teal', 'Crow', 'Driven', 'Overhead', 'Looper', 'Battue', 'Rabbit', 'Rabbue', 'Quartering'],
+        presentation: ['Crosser', 'Teal', 'Rabbit', 'Driven', 'Overhead', 'Looper', 'Chondelle', 'Battue', 'Crow', 'Rabbue'],
         direction: ['LR', 'RL', 'Away', 'Towards'],
         starting: ['Low', 'Mid', 'High'],
         travelling: ['Up', 'Level', 'Down'],
@@ -59,9 +59,21 @@
     const clayDistanceText = (v) => `${v.replace('-', '–')} m`;
     // Presentation choices are laid out over two rows in the clay dialog.
     const CLAY_PRESENTATION_ROWS = [
-        ['Crosser', 'Teal', 'Crow', 'Driven', 'Overhead'],
-        ['Looper', 'Battue', 'Rabbit', 'Rabbue', 'Quartering']
+        ['Crosser', 'Teal', 'Rabbit', 'Driven', 'Overhead'],
+        ['Looper', 'Chondelle', 'Battue', 'Crow', 'Rabbue']
     ];
+    // Picking a presentation fills in how that kind of clay usually flies (all still editable).
+    // depth = the Away/Towards half of Direction; the left/right half is left alone.
+    const CLAY_PRESENTATION_DEFAULTS = {
+        Teal: { depth: 'Away', starting: 'Low', travelling: 'Up', clayFace: 'Top', clayVisibility: 'Full' },
+        Driven: { depth: 'Towards', starting: 'Low', travelling: 'Up', clayFace: 'Belly', clayVisibility: 'Full' },
+        Overhead: { depth: 'Away', starting: 'Low', travelling: 'Level', clayFace: 'Belly', clayVisibility: 'Full' },
+        Looper: { starting: 'Low', travelling: 'Up', clayFace: 'Top', clayVisibility: 'Full' },
+        Chondelle: { starting: 'Low', travelling: 'Up', clayFace: 'Top', clayVisibility: 'Full' },
+        Battue: { starting: 'Low', travelling: 'Up', clayFace: 'Top', clayVisibility: 'Full' },
+        Crow: { starting: 'Low', travelling: 'Up', clayFace: 'Top', clayVisibility: 'Full' },
+        Rabbue: { starting: 'Low', travelling: 'Level', clayFace: 'Edge', clayVisibility: '' }
+    };
     // Pre-selected in the dialog for a clay nobody has described yet, and stored on its first edit.
     const CLAY_META_DEFAULTS = {
         starting: 'Low',
@@ -210,7 +222,7 @@
         if (lateral && depth) {
             // Across and away/towards = quartering ("Crosser quartering away left to right").
             const lead = meta.presentation === 'Quartering' ? '' : 'quartering ';
-            dirText = `${lead}${depth.toLowerCase()} ${CLAY_DIRECTION_TEXT[lateral]}`;
+            dirText = `${lead}${depth === 'Towards' ? 'towards you' : 'away'} ${CLAY_DIRECTION_TEXT[lateral]}`;
         } else if (lateral) {
             dirText = `going ${CLAY_DIRECTION_TEXT[lateral]}`;
         } else if (depth) {
@@ -458,6 +470,21 @@
             });
         });
         state._standRotationDefaultVersion = STAND_ROTATION_DEFAULT_VERSION;
+    }
+
+    // After the squad order changes, rounds nobody has shot yet follow the new order
+    // (shooter k starts round r on stand k + r); rounds already started keep their stands.
+    function reflowShooterStands() {
+        if (!HAS_PRESENTATION_MAP) return;
+        const started = (roundId) => state.shooters.some(sh => (state.hits?.[sh.id]?.[roundId] || []).some(h => h !== null && h !== undefined));
+        state.shooterStand = state.shooterStand || {};
+        state.stands.forEach(st => {
+            if (started(st.id)) return;
+            state.shooters.forEach(sh => {
+                state.shooterStand[sh.id] = state.shooterStand[sh.id] || {};
+                state.shooterStand[sh.id][st.id] = defaultShooterRoundStand(sh.id, st.id);
+            });
+        });
     }
 
     function getShooterRoundStand(shId, roundId) {
@@ -768,11 +795,10 @@
         state[k] = v;
         save();
         renderHistory();
-        if (k === 'ground' && state.registered) checkCpsaGround();
     };
 
-    // ---- Registered competitions: the ground is checked against the CPSA grounds list
-    // (assets/cpsa-grounds.json, [{ name, county? }]); a confident match replaces the typed
+    // ---- Ground lookup: the search button in the ground field (lookupGround) checks the name
+    // against the CPSA grounds list ([{ name, county? }]); a confident match replaces the typed
     // name with the list's spelling, and the list feeds the ground field's suggestions.
     // The list comes from the server (GET /api/cpsa-grounds, which re-downloads it from the
     // clayshooting.co.uk directory weekly) and is kept on the device in localStorage
@@ -851,7 +877,7 @@
             else notify(`Couldn't reach the grounds directory, so the list from ${when || 'before'} is still in use.`, 'error');
         }
         if (btn && btn.isConnected) { btn.disabled = false; btn.lastChild.textContent = ' Refresh list'; }
-        await checkCpsaGround();
+        await checkCpsaGround(true);
     };
     const groundKey = (t) => String(t || '').toLowerCase().replace(/&/g, ' and ').replace(/[^a-z0-9 ]+/g, ' ')
         .replace(/\b(the|shooting|school|grounds?|clay|clays|pigeon|club|ltd|limited|centre|center|sporting)\b/g, ' ').replace(/\s+/g, ' ').trim();
@@ -863,11 +889,15 @@
         const part = items.filter(g => { const gk = groundKey(g.name); return gk && (gk.includes(k) || k.includes(gk)); });
         return part.length === 1 ? part[0] : null;
     }
-    async function checkCpsaGround() {
+    async function checkCpsaGround(fromButton = false) {
         const typed = (state.ground || '').trim();
-        if (!typed || !state.registered) { showCpsaHint(null); return; }
+        if (!typed) { showCpsaHint(null); return; }
         const items = await loadCpsaGrounds();
-        if (!items.length) { showCpsaHint(null); return; }   // no list available: leave the name alone
+        if (!items.length) {   // no list available: leave the name alone
+            showCpsaHint(null);
+            if (fromButton) notify('The CPSA grounds list isn\'t available right now.', 'error');
+            return;
+        }
         const hit = matchCpsaGround(typed, items);
         if (!hit) {
             showCpsaHint(typed);   // the note under the field says so and offers Refresh list
@@ -879,12 +909,20 @@
             document.getElementById('field-ground').value = hit.name;
             save(); renderHistory();
             notify(`Ground set to the CPSA name: ${hit.name}`, 'success');
-        }
+        } else if (fromButton) notify(`${hit.name} is in the CPSA grounds list.`, 'success');
     }
+    window.loadGroundSuggestions = () => { loadCpsaGrounds(); };
+    // The search button inside the ground field: commits what's typed, then looks it up.
+    window.lookupGround = () => {
+        const input = document.getElementById('field-ground');
+        const typed = input.value.trim();
+        if (!typed) { notify('Type the ground name first, then tap search.', 'info'); input.focus(); return; }
+        if (typed !== (state.ground || '')) { state.ground = input.value; save(); renderHistory(); }
+        checkCpsaGround(true);
+    };
     window.setRegistered = (on) => {
         if (on) state.registered = true; else delete state.registered;   // stored only when set
         render(); save();
-        if (on) loadCpsaGrounds().then(() => checkCpsaGround()); else showCpsaHint(null);
     };
 
     window.updateStandCount = (c) => {
@@ -1108,6 +1146,7 @@
         if (j < 0 || j >= state.shooters.length) return;
         const list = state.shooters;
         [list[idx], list[j]] = [list[j], list[idx]];
+        reflowShooterStands();
         render(); save();
     };
 
@@ -1120,6 +1159,7 @@
         state.shooters = state.shooters.filter(s => s.id !== id);
         if (state.presentationMap) delete state.presentationMap[id];
         if (state.presentationFormat) delete state.presentationFormat[id];
+        reflowShooterStands();
         render(); save();
     };
 
@@ -1241,6 +1281,11 @@
             meta[key] = opt;
         } else {
             meta[key] = meta[key] === opt ? '' : opt;
+        }
+        if (key === 'presentation' && CLAY_PRESENTATION_DEFAULTS[meta.presentation]) {
+            const { depth, ...rest } = CLAY_PRESENTATION_DEFAULTS[meta.presentation];
+            Object.assign(meta, rest);
+            if (depth) meta.direction = CLAY_META_OPTIONS.direction.filter(v => v === depth || ((meta.direction || []).includes(v) && (v === 'LR' || v === 'RL')));
         }
         if (key === 'distance' && !meta.distance) delete meta.distance;
         // An edge-on clay shows no face, so the face amount doesn't apply.
@@ -2395,7 +2440,11 @@
                     <div class="grid grid-cols-2 gap-2">
                         <div class="col-span-2 sm:col-span-1 space-y-1 min-w-0">
                             <label for="field-ground" class="${LABEL}">Shooting ground</label>
-                            <input type="text" id="field-ground" placeholder="e.g. West Wycombe" class="${FIELD}" autocomplete="off" oninput="updateField('ground', this.value)" onchange="commitField('ground', this.value)">
+                            <div class="relative">
+                                <input type="text" id="field-ground" list="cpsa-grounds" placeholder="e.g. West Wycombe" class="${FIELD} pr-11" autocomplete="off" oninput="updateField('ground', this.value)" onchange="commitField('ground', this.value)" onfocus="loadGroundSuggestions()">
+                                <button type="button" id="ground-lookup-btn" onmousedown="event.preventDefault()" onclick="lookupGround()" title="Look up in the CPSA grounds list" aria-label="Look up the ground in the CPSA grounds list" class="absolute right-0 top-0 h-11 w-11 flex items-center justify-center text-slate-600 hover:text-orange-600"><i data-lucide="search" class="w-5 h-5"></i></button>
+                            </div>
+                            <div id="cpsa-ground-hint" class="hidden flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"></div>
                         </div>
                         <div class="space-y-1 min-w-0">
                             <label for="field-date" class="${LABEL}">Date</label>
@@ -2408,9 +2457,8 @@
                         </div>
                         <label class="col-span-2 flex items-center gap-2 text-sm font-semibold text-slate-800">
                             <input type="checkbox" id="field-registered" class="w-5 h-5 flex-shrink-0 accent-orange-500" onchange="setRegistered(this.checked)">
-                            <span>Registered competition <span class="font-normal text-slate-500">(checks the ground against the CPSA grounds list)</span></span>
+                            <span>Registered competition</span>
                         </label>
-                        <div id="cpsa-ground-hint" class="col-span-2 hidden flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"></div>
                         <p class="col-span-2 text-xs text-slate-500">Scores save automatically. Enter a ground or event name to keep this round in History.</p>
                     </div>
 
@@ -2818,10 +2866,8 @@
         document.getElementById('field-date').value = state.date || '';
         document.getElementById('field-event').value = state.event || '';
         document.getElementById('field-registered').checked = !!state.registered;
-        document.getElementById('field-ground').setAttribute('list', state.registered ? 'cpsa-grounds' : '');
-        if (state.registered) loadCpsaGrounds();
         const cpsaHint = document.getElementById('cpsa-ground-hint');   // drop a stale "not in the list" note
-        if (cpsaHint && !cpsaHint.classList.contains('hidden') && (!state.registered || cpsaHint.dataset.ground !== (state.ground || '').trim())) showCpsaHint(null);
+        if (cpsaHint && !cpsaHint.classList.contains('hidden') && cpsaHint.dataset.ground !== (state.ground || '').trim()) showCpsaHint(null);
         document.getElementById('field-notes').value = state.notes || '';
         const wxEl = document.getElementById('weather-section');
         if (wxEl) wxEl.innerHTML = window.ClayWeather ? ClayWeather.sectionHtml(state.weather) : '';

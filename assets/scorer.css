@@ -151,3 +151,6 @@ summary::-webkit-details-marker { display: none; }
 @media (hover: hover) and (pointer: fine) {
     .desktop-only.hidden { display: inline-flex !important; }
 }
+
+/* The ground field's search button sits where Chrome draws its suggestion-list arrow. */
+#field-ground::-webkit-calendar-picker-indicator { display: none !important; }

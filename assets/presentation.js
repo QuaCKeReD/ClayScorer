@@ -37,7 +37,7 @@
 
     const RANGES = ['Close', 'Medium', 'Far'];
     const RANGE_OF = { '0-5': 'Close', '5-10': 'Close', '10-15': 'Medium', '15-20': 'Medium', '20-30': 'Far', '30+': 'Far' };
-    const TYPE_PLURAL = { Crosser: 'crossers', Teal: 'teal', Crow: 'crows', Driven: 'driven birds', Overhead: 'overheads', Looper: 'loopers', Battue: 'battues', Rabbit: 'rabbits', Rabbue: 'rabbues', Quartering: 'quartering birds' };
+    const TYPE_PLURAL = { Crosser: 'crossers', Teal: 'teal', Crow: 'crows', Driven: 'driven birds', Overhead: 'overheads', Looper: 'loopers', Chondelle: 'chondelles', Battue: 'battues', Rabbit: 'rabbits', Rabbue: 'rabbues', Quartering: 'quartering birds' };
     const typePlural = (t) => TYPE_PLURAL[t] || `${String(t).toLowerCase()}s`;
     const MIN_TYPE_SHOTS = 3;     // a type needs this many shots before it counts as a favourite / nemesis
     // A shooter's best and worst clay type (by hit rate, at least MIN_TYPE_SHOTS shot), or null.
@@ -1198,7 +1198,7 @@
             add('dk-alt', `
                 <h2 class="dk-h">${SL} stories</h2>
                 ${slideRoast(say('storiesOverall', () => storiesOverall(m)))}
-                <div class="dk-stories">
+                <div class="dk-stories${m.shooters.length > 6 ? ' dk-many' : ''}">
                     ${card('Best', m.best, say('storyBest', () => storyLine(m, 'best')), 'good')}
                     ${card('Worst', m.worst, say('storyWorst', () => storyLine(m, 'worst')), 'bad')}
                     ${closest ? card(`Closest together`, closest.si, closest.text, '') : ''}
@@ -1405,8 +1405,11 @@
         .dk-step-block { background: #ffffff; border: 1px solid #e2e8f0; border-top: 10px solid; border-radius: 14px 14px 0 0; display: flex; justify-content: center; padding-top: 24px; }
         .dk-step-block span { font-family: 'Oswald', sans-serif; font-weight: 700; font-size: 120px; color: #1e40af; line-height: 1; }
         .dk-rest { margin-top: 18px; font-size: 26px; text-align: center; display: flex; justify-content: center; flex-wrap: wrap; gap: 4px 14px; align-items: center; }
-        .dk-stories { display: grid; grid-template-columns: repeat(2, 1fr); gap: 24px 36px; margin-top: 16px; }
-        .dk-stories .dk-story { padding: 20px 28px; gap: 8px; } .dk-stories .dk-story-title { font-size: 34px; } .dk-stories .dk-story > div.dk-story-list { display: block; columns: 2; column-gap: 32px; } .dk-story-list > .dk-line { break-inside: avoid; margin-bottom: 4px; white-space: nowrap; }
+        .dk-stories { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); grid-template-rows: repeat(2, minmax(0, 1fr)); gap: 24px 36px; margin-top: 16px; flex: 1 1 0; min-height: 0; }
+        .dk-stories .dk-story { padding: 20px 28px; gap: 8px; min-width: 0; min-height: 0; overflow: hidden; grid-template-columns: minmax(0, 1fr); } .dk-stories .dk-story-title { font-size: 34px; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+        .dk-stories .dk-story > div.dk-story-list { display: block; columns: 2; column-gap: 32px; } .dk-stories.dk-many .dk-story > div.dk-story-list { font-size: 24px; }
+        .dk-stories .dk-line { display: block; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; } .dk-stories .dk-line .dk-chip { vertical-align: -3px; }
+        .dk-story-list > .dk-line { break-inside: avoid; margin-bottom: 4px; }
         .dk-story { background: #ffffff; border: 1px solid #e2e8f0; border-radius: 18px; padding: 30px; border-top: 10px solid #94a3b8; display: grid; gap: 14px; align-content: start; font-size: 28px; }
         .dk-story.good { border-top-color: #16a34a; } .dk-story.bad { border-top-color: #dc2626; } .dk-story.blue { border-top-color: #2563eb; }
         .dk-story > div:nth-child(3) { display: grid; gap: 6px; } .dk-story > div:nth-child(3) span { vertical-align: middle; }

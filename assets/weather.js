@@ -64,7 +64,10 @@
         if (wind) parts.push(wind);
         return parts.join(' · ');
     }
-    const placeOf = (e, w) => e.place || w?.place || null;
+    // Older "Use my location" entries were named by their coordinates: show the round's ground instead.
+    const roundGround = () => String(host()?.round()?.ground || '').trim();
+    const placeName = (p) => (p && /^My location \(/.test(p.name || '') && roundGround()) ? roundGround() : (p?.name || '');
+    const placeOf = (e, w) => { const p = e.place || w?.place || null; return p ? { ...p, name: placeName(p) } : null; };
     // The one place every entry shares (name), or '' when they differ or none is known.
     function commonPlace(w, list) {
         const names = [...new Set(list.map(e => placeOf(e, w)?.name || ''))];
@@ -139,12 +142,34 @@
         };
     }
 
+    // Nearest named place to a point ("Codsall, Staffordshire"), '' if none / offline.
+    async function nearestPlaceName(lat, lon) {
+        try {
+            const d = await getJson(`https://nominatim.openstreetmap.org/reverse?format=jsonv2&lat=${lat.toFixed(4)}&lon=${lon.toFixed(4)}&zoom=14&addressdetails=1&accept-language=en`);
+            const a = d.address || {};
+            const local = a.village || a.town || a.city || a.hamlet || a.suburb || a.municipality || '';
+            return [local, a.county || a.state_district || a.state || ''].filter(Boolean).filter((v, i, l) => l.indexOf(v) === i).join(', ');
+        } catch { return ''; }
+    }
+
+    // Where the ground is, found by searching its name (then without words like "Shooting Ground").
+    async function placeFromGround(ground) {
+        const plain = ground.replace(/\b(the|shooting|school|grounds?|clay|clays|pigeon|club|ltd|limited|centre|center|sporting|estate)\b/gi, ' ').replace(/[^\p{L}\p{N}' -]+/gu, ' ').replace(/\s+/g, ' ').trim();
+        for (const q of [...new Set([ground, plain])].filter(Boolean)) {
+            const data = await getJson(`https://geocoding-api.open-meteo.com/v1/search?name=${encodeURIComponent(q)}&count=6&language=en&format=json`);
+            const list = data.results || [];
+            const r = list.find(x => x.country_code === 'GB') || list[0];
+            if (r) return { name: ground, lat: r.latitude, lon: r.longitude, near: [r.name, r.admin2 || r.admin1].filter(Boolean).join(', ') };
+        }
+        return null;
+    }
+
     function myLocation() {
         return new Promise((resolve, reject) => {
             if (!window.isSecureContext) return reject(new Error('Your location can only be used when the app is opened over https. Search for a place instead.'));
             if (!navigator.geolocation) return reject(new Error('This device can’t share its location. Search for a place instead.'));
             navigator.geolocation.getCurrentPosition(
-                (pos) => resolve({ name: `My location (${pos.coords.latitude.toFixed(2)}, ${pos.coords.longitude.toFixed(2)})`, lat: pos.coords.latitude, lon: pos.coords.longitude }),
+                (pos) => resolve({ lat: pos.coords.latitude, lon: pos.coords.longitude }),
                 (err) => reject(new Error(err.code === 1 ? 'Location permission was refused. Allow it in your browser settings, or search for a place instead.' : 'Couldn’t get your location. Search for a place instead.')),
                 { enableHighAccuracy: false, timeout: 15000, maximumAge: 10 * 60 * 1000 }
             );
@@ -185,10 +210,21 @@
         const existing = entryId ? (w.entries || []).find(e => e.id === entryId) : null;
         draft = existing
             ? { ...norm(existing), place: placeOf(existing, w) }
-            : { time: round_.date === todayIso() || !round_.date ? nowHHMM() : '10:00', conditions: '', tempC: null, windMph: null, windDir: '', gustMph: null, source: 'manual', place: w.place || null };
+            : { time: round_.date === todayIso() || !round_.date ? nowHHMM() : '10:00', conditions: '', tempC: null, windMph: null, windDir: '', gustMph: null, source: 'manual', place: w.place ? { ...w.place, name: placeName(w.place) } : null };
         let el = document.getElementById('weather-dialog');
         if (!el) { el = document.createElement('div'); el.id = 'weather-dialog'; el.className = 'no-print'; document.body.appendChild(el); }
         render(round_.ground || round_.event || '');
+        // No location yet but the ground is known: look the ground up and name the place after it.
+        const ground = String(round_.ground || '').trim();
+        if (!draft.place && ground) {
+            const d = draft;
+            status('Looking up the ground…');
+            placeFromGround(ground).then(p => {
+                if (draft !== d || draft.place) return;
+                if (p) { setPlace({ name: p.name, lat: p.lat, lon: p.lon }); status(`Location found from the ground name (near ${p.near}). Change it if that's wrong.`); }
+                else status('');
+            }).catch(() => { if (draft === d) status(''); });
+        }
     }
 
     function close() {
@@ -240,7 +276,7 @@
                         ${editing ? `<button type="button" data-wx="delete" class="text-sm font-bold px-3 py-2 rounded-lg border border-red-300 text-red-700 bg-white">Delete</button>` : '<span></span>'}
                         <button type="button" data-wx="save" class="text-sm font-bold px-4 py-2 rounded-lg bg-slate-900 text-white">Save</button>
                     </div>
-                    <p class="text-[11px] text-slate-500">Weather data from Open-Meteo.com. Your location is only sent to look up the weather.</p>
+                    <p class="text-[11px] text-slate-500">Weather data from Open-Meteo.com. Place names from OpenStreetMap. Your location is only sent to look up the weather and the nearest place.</p>
                 </div>
             </div>`;
         el.onclick = onClick;
@@ -300,7 +336,14 @@
         }
         if (act === 'locate') {
             status('Finding your location…');
-            try { setPlace(await myLocation()); status(''); }
+            try {
+                const pos = await myLocation();
+                const ground = roundGround();
+                // At the ground: name the place after it. Otherwise the nearest town or village.
+                const name = ground || await nearestPlaceName(pos.lat, pos.lon) || `My location (${pos.lat.toFixed(2)}, ${pos.lon.toFixed(2)})`;
+                setPlace({ name, lat: pos.lat, lon: pos.lon });
+                status('');
+            }
             catch (err) { status(err.message, 'error'); }
             return;
         }

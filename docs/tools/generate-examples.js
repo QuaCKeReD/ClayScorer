@@ -33,7 +33,7 @@ const META_POOL = [
   { presentation: 'Rabbit', direction: ['RL'], distance: '15-20', starting: 'Low', travelling: 'Level', claySize: 'Std110', clayFace: 'Edge' },
   { presentation: 'Looper', direction: ['LR', 'Away'], distance: '20-30', starting: 'Mid', travelling: 'Down', claySize: 'Midi90', clayFace: 'Belly', clayVisibility: 'Part' },
   { presentation: 'Battue', direction: ['RL'], distance: '15-20', starting: 'High', travelling: 'Down', claySize: 'Std110', clayFace: 'Edge' },
-  { presentation: 'Quartering', direction: ['RL', 'Towards'], distance: '10-15', starting: 'Low', travelling: 'Up', clayFace: 'Belly' },
+  { presentation: 'Crosser', direction: ['RL', 'Towards'], distance: '10-15', starting: 'Low', travelling: 'Up', clayFace: 'Belly' },
   { presentation: 'Crow', direction: ['Away'], distance: '30+', starting: 'High', travelling: 'Level', claySize: 'Mini70', colour: 'Black', clayFace: 'Top', clayVisibility: 'Full' },
   { presentation: 'Crosser', direction: ['RL'], distance: '5-10', starting: 'Low', travelling: 'Up', claySize: 'Mini70', colour: 'Pink', clayFace: 'Belly', clayVisibility: 'Full' },
 ];

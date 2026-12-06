@@ -65,15 +65,16 @@ The thin orange bar under the header shows how much of the round has been shot.
 Open **Round setup** at the top of the page.
 
 - **Shooting ground**, **Date** and **Event name.** Fill in a ground or an event name to keep the round in History. Rounds with neither are not saved to History.
-- **Registered competition.** Tick this for a CPSA registered shoot. The ground field then suggests names from a list of about 340 UK clay grounds (from the clayshooting.co.uk directory), and when you finish typing it changes the ground to the list's exact spelling (for example *eaton hall* becomes *Eaton Hall Shooting Ground*). If the name isn't in the grounds list, a note under the field says so and the name is left as typed. The note shows when the list was last updated and has a **Refresh list** button: tap it if the ground is new, and the app fetches the latest list from the directory and checks the name again. The list is kept on your device and updated automatically once a week, so it also works offline. The presentation cover adds a line with the clay count and discipline, for example *100 Registered Sporting*.
-- **Number of stands** (English Sporting only), from 1 to 20. Sportrap, Compak and Skeet show their fixed format instead.
+- **Ground lookup.** As you type, the ground field suggests names from a list of about 340 UK clay grounds (from the clayshooting.co.uk directory). Tap the **🔍 search** button at the right of the field to check the name against the list: it changes the ground to the list's exact spelling (for example *eaton hall* becomes *Eaton Hall Shooting Ground*). If the name isn't in the list, a note under the field says so and the name is left as typed. The note shows when the list was last updated and has a **Refresh list** button: tap it if the ground is new, and the app fetches the latest list from the directory and checks the name again. The list is kept on your device and updated automatically once a week, so it also works offline.
+- **Registered competition.** Tick this for a CPSA registered shoot. The presentation cover adds a line with the clay count and discipline, for example *100 Registered Sporting*.
+- **Number of stands** (English Sporting only), from 1 to 40. Sportrap, Compak and Skeet show their fixed format instead.
 - **Squad:** tap **+ Add shooter**, up to 10 shooters. Each has a **Name**, an optional **CPSA no.** and a **Class** (AAA, AA, A, B, C, U). Tap the red **×** to remove a shooter. If they have scores, you're asked to confirm first. A round always keeps at least one shooter.
 - **Gun** and **Cartridges** (optional, under each shooter): shown on the [Presentation](#presentation) squad slide. There's no length limit on Cartridges, so you can describe a different load for each barrel. Leave them blank if you don't want them on the slides.
 - **+ New round** starts a fresh round. The current one stays in History.
 
 Everything saves automatically; there's no Save button.
 
-**Shooting order.** Tap **Order** in the Squad header, then use the up and down arrows to move shooters. Number 1 shoots first. On English Sporting, **First up** then moves one place each stand. Scores stay with each shooter, so you can change the order at any time unless the round is locked. Tap **Done** to go back to editing names.
+**Shooting order.** Tap **Order** in the Squad header, then use the up and down arrows to move shooters. Number 1 shoots first. On English Sporting, **First up** then moves one place each stand. Scores stay with each shooter, so you can change the order at any time unless the round is locked. On Sportrap and Compak, the starting stands for rounds nobody has shot yet follow the new order; rounds already started keep theirs. Tap **Done** to go back to editing names.
 
 <img src="guide/squad-order.png" width="300" alt="Changing the shooting order">
 
@@ -168,8 +169,8 @@ Tap a clay to open its description window:
 
 | Field | Options | Notes |
 |---|---|---|
-| Presentation | Crosser, Teal, Crow, Driven, Overhead, Looper, Battue, Rabbit, Rabbue, Quartering | |
-| Direction | **L → R** or **R → L**, and **Away** or **Towards** | Pick up to one from each group. Picking one of each describes the clay as *quartering away* or *quartering towards* |
+| Presentation | Crosser, Teal, Rabbit, Driven, Overhead, Looper, Chondelle, Battue, Crow, Rabbue | Picking one fills in its usual flight (see below) |
+| Direction | **L → R** or **R → L**, and **Away** or **Towards** | Pick up to one from each group. Picking one of each describes the clay as *quartering away* or *quartering towards you* |
 | Distance (metres) | Close: 0–5, 5–10 · Medium: 10–15, 15–20 · Far: 20–30, 30+ | |
 | Starting | Low, Mid, High | Default **Low** |
 | Travelling | Up, Level, Down | Default **Level** |
@@ -179,6 +180,18 @@ Tap a clay to open its description window:
 | Colour | Orange, Black, Pink, Green | Default **Orange** |
 
 - **Defaults.** A clay you haven't described yet shows the defaults already selected. They're saved as soon as you change anything on that clay.
+- **Presentation defaults.** Picking a presentation sets how that kind of clay usually flies; change anything that's different:
+
+  | Presentation | Sets |
+  |---|---|
+  | Teal | Away, starting Low, travelling Up, Top, Full |
+  | Driven | Towards, starting Low, travelling Up, Belly, Full |
+  | Overhead | Away, starting Low, travelling Level, Belly, Full |
+  | Looper, Chondelle, Battue, Crow | Starting Low, travelling Up, Top, Full |
+  | Rabbue | Starting Low, travelling Level, Edge |
+  | Crosser, Rabbit | Nothing extra |
+
+  Away/Towards replaces only that half of Direction; L → R / R → L is kept.
 - **Clearing a choice.** Tap a selected option again to clear it.
 - **Closing.** Tap **Done**, tap outside the window, or press Escape.
 
@@ -203,7 +216,8 @@ The description builds itself as you go and is shown at the bottom of the window
 <img src="guide/weather-dialog.png" width="300" alt="Adding weather">
 
 1. **Location** (only needed for *Get weather*):
-   - **📍 Use my location** uses your phone's or computer's location. Your browser asks for permission the first time.
+   - If the round has a ground and no location is set yet, the app looks the ground up by name and uses it, named after the ground. Check the "near …" note under it, and change it if it found the wrong place.
+   - **📍 Use my location** uses your phone's or computer's location. Your browser asks for permission the first time. The place is named after the round's ground, or, with no ground, the nearest town or village (from OpenStreetMap).
    - **Search** looks up a place by name. It starts with the ground's name; pick the right one from the list.
 2. **Time.** It defaults to now for today's round.
 3. **Get weather** fills in the conditions, temperature, wind speed, wind direction and gusts for that place and time, from [Open-Meteo](https://open-meteo.com). It works for today, recent and past rounds, and up to about two weeks ahead.
@@ -211,7 +225,7 @@ The description builds itself as you go and is shown at the bottom of the window
 
 Temperatures are in °C and wind in mph; *wind from* is the direction the wind blows from. Tap **Edit** on an entry to change or delete it.
 
-**Each entry keeps its own location.** If every entry is from the same place, the place is shown once next to **Weather**. If they're from different places, each entry shows its own, e.g. *09:00 · My location · Sunny …* and *14:00 · Bisley, Surrey · Showers …*. A new entry starts with the last location you used, and editing an entry starts from that entry's location.
+**Each entry keeps its own location.** If every entry is from the same place, the place is shown once next to **Weather**. If they're from different places, each entry shows its own, e.g. *09:00 · Brewood, Staffordshire · Sunny …* and *14:00 · Bisley, Surrey · Showers …*. A new entry starts with the last location you used, and editing an entry starts from that entry's location.
 
 <img src="guide/weather-section.png" width="300" alt="Weather in the round notes">
 
