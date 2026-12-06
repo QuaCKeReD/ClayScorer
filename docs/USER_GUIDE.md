@@ -139,7 +139,7 @@ A **round** (R1–R5) is one pass of the squad. Each shooter starts each round o
    - **E+F** is a pair **on report**,
    - **C&D** is a **sim pair**.
 
-The menu must add up to the stand's clays (5). On Compak, a letter past the last presentation adds presentations up to it for the course; Sportrap has A–E. Under the box, each pair is shown as a button: tap it to switch between on report and sim. **Clay by clay** opens the same settings one clay at a time (**Single**, **On report** or **Sim pair**, and a presentation for each clay). The scoring rows follow that layout, and each box shows its presentation letter. Course setup folds away once scoring starts; tap its heading to open it again.
+The menu must add up to the stand's clays (5). On Compak, a letter past the last presentation adds presentations up to it for the course; Sportrap has A–E. Under the box, each pair is shown as a button: tap it to switch between on report and sim. **Clay by clay**, below the buttons, shows the same settings one clay at a time (**Single**, **On report** or **Sim pair**, and a presentation for each clay). The scoring rows follow that layout, and each box shows its presentation letter. Course setup folds away once scoring starts; tap its heading to open it again.
 
 <img src="guide/sportrap-presentations.png" width="300" alt="Sportrap course setup: presentations">
 

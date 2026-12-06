@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (course-wide presentations)';
+    const SCORER_BUILD = 'scorer 2026-12-06 (clay by clay shown)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1390,8 +1390,6 @@
         }));
     }
     const standMenuText = (stand) => (getStandPresentationMap(stand).every(v => !v) ? '' : standMenuGroups(stand).map(g => g.letters.join(g.kind === 'single' ? '' : MENU_JOIN[g.kind])).join(', '));
-    const standClaysOpen = new Set();   // stands whose "Clay by clay" section is open (UI only)
-    window.toggleStandClays = (stId, open) => { if (open) standClaysOpen.add(stId); else standClaysOpen.delete(stId); };
     // → { groups: [{ kind, letters: [n…] }] } or { error }
     function parseStandMenu(text, stand) {
         const clean = String(text || '').toUpperCase().replace(/\s*([+&\/])\s*/g, '$1').trim();
@@ -2844,7 +2842,7 @@
                         ${Array.from({ length: presentationCountForStand(stand) }, (_, optIdx) => optIdx + 1).map(opt => `<option value="${opt}" ${selected === opt ? 'selected' : ''}>${presentationLabel(opt - 1)}</option>`).join('')}
                     </select>`;
                 }).join('');
-                return `<div class="pair-stack" style="flex:${shotIdxs.length} 1 0; min-width:${shotIdxs.length * 64}px;">
+                return `<div class="pair-stack" style="flex:${shotIdxs.length} 1 0; min-width:${shotIdxs.length === 1 ? 92 : 128}px;">
                     <label class="block text-[11px] font-semibold text-slate-500 mb-0.5">Clay ${label}</label>
                     <select onchange="updateStandShotFormat(${stand.id},${p},this.value)" ${state.isLocked ? 'disabled' : ''} aria-label="${PHYSICAL_STAND_LABEL} ${stand.id} clay ${label} format" class="w-full h-8 bg-slate-900 text-white border border-slate-700 rounded-md px-1 text-xs font-semibold disabled:opacity-60">
                         <option value="single" ${value === 'single' ? 'selected' : ''}>Single</option>
@@ -2865,10 +2863,8 @@
                 </div>
                 <div id="stand-menu-error-${stand.id}" class="hidden mb-1.5 text-xs font-semibold text-red-700"></div>
                 <div class="flex flex-wrap gap-1 mb-1.5">${chips}</div>
-                <details class="group/clays" ${standClaysOpen.has(stand.id) ? 'open' : ''} ontoggle="toggleStandClays(${stand.id}, this.open)">
-                    <summary class="list-none cursor-pointer text-xs font-semibold text-slate-600 inline-flex items-center gap-1"><i data-lucide="chevron-right" class="w-3.5 h-3.5 transition-transform group-open/clays:rotate-90"></i> Clay by clay</summary>
-                    <div class="flex flex-wrap gap-1 w-full mt-1.5">${clayHtml}</div>
-                </details>
+                <div class="text-xs font-semibold text-slate-600 mb-1">Clay by clay</div>
+                <div class="flex flex-wrap gap-1 w-full">${clayHtml}</div>
             </div>`;
         }).join('');
         el.innerHTML = standRows;
