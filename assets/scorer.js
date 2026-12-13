@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-13 (centred pairs, turned portrait)';
+    const SCORER_BUILD = 'scorer 2026-12-13 (centred pairs, rotate notice)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -2428,44 +2428,30 @@
         viewer = null;
     }
 
-    // Scoring stays portrait on phones; the scorecard/PDF viewers and the Presentation may turn.
-    // Where the browser allows it (Android, installed app) the orientation is locked to portrait.
-    // iOS can't lock, so on a landscape phone the page is turned back the other way (html.rot-ccw /
-    // rot-cw, CSS in scorer.css): it keeps its portrait layout, upright to the phone, not the user.
-    // Both are lifted while a viewer is open.
+    // Scoring is portrait-only on phones; the scorecard/PDF viewers and the Presentation may turn.
+    // iOS can't lock the screen, so a landscape phone gets the #rotate-block cover (CSS in scorer.css,
+    // which also lifts it while a viewer is open). Where the browser allows it (Android, installed app),
+    // the orientation is also locked to portrait and unlocked while a viewer is open.
     function setupPortraitScoring() {
-        const root = document.documentElement;
-        const phoneLandscape = matchMedia('(orientation: landscape) and (max-height: 500px) and (pointer: coarse)');
-        const viewing = () => !!document.querySelector('#deck-viewer, #deck-picker, #scorecard-viewer:not(.hidden)');
-        const angle = () => {
-            const a = screen.orientation && typeof screen.orientation.angle === 'number' ? screen.orientation.angle
-                : (typeof window.orientation === 'number' ? window.orientation : 90);
-            return ((a % 360) + 360) % 360;
-        };
+        const cover = document.createElement('div');
+        cover.id = 'rotate-block';
+        cover.className = 'no-print';
+        cover.setAttribute('role', 'alert');
+        cover.innerHTML = `<div><i data-lucide="smartphone" class="w-14 h-14 mx-auto mb-4"></i>
+            <p class="text-lg font-bold">Turn your phone upright</p>
+            <p class="text-sm mt-1 opacity-80">Scoring works in portrait. The scorecard, PDF and presentation views can be turned.</p></div>`;
+        document.body.appendChild(cover);
         const so = screen.orientation;
-        const canLock = !!(so && typeof so.lock === 'function' && matchMedia('(pointer: coarse)').matches);
+        if (!so || typeof so.lock !== 'function' || !matchMedia('(pointer: coarse)').matches) return;
+        const viewing = () => !!document.querySelector('#deck-viewer, #deck-picker, #scorecard-viewer:not(.hidden)');
         let locked = null;
         const sync = () => {
-            const view = viewing();
-            if (canLock && locked !== !view) {
-                locked = !view;
-                if (locked) so.lock('portrait').catch(() => {});
-                else try { so.unlock(); } catch (e) {}
-            }
-            const turn = phoneLandscape.matches && !view;
-            const ccw = turn && angle() !== 270;
-            const cw = turn && angle() === 270;
-            if (root.classList.contains('rot-ccw') === ccw && root.classList.contains('rot-cw') === cw) return;
-            const y = turn ? null : (root.classList.contains('rot-ccw') || root.classList.contains('rot-cw') ? document.body.scrollTop : window.scrollY);
-            const prevY = turn ? window.scrollY || document.body.scrollTop : null;
-            root.classList.toggle('rot-ccw', ccw);
-            root.classList.toggle('rot-cw', cw);
-            // The page scrolls inside <body> while turned; carry the scroll position across.
-            if (turn) document.body.scrollTop = prevY; else window.scrollTo(0, y || 0);
+            const want = !viewing();
+            if (want === locked) return;
+            locked = want;
+            if (want) so.lock('portrait').catch(() => { locked = null; });
+            else try { so.unlock(); } catch (e) {}
         };
-        phoneLandscape.addEventListener?.('change', sync);
-        window.addEventListener('orientationchange', () => setTimeout(sync, 50));
-        window.addEventListener('resize', sync);
         new MutationObserver(sync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
         sync();
     }
@@ -3017,8 +3003,10 @@
         lastStripStandId = st.id;
         sArea.querySelectorAll('[data-score-strip]').forEach(strip => {
             const shId = Number(strip.dataset.scoreStrip);
-            if (strip.scrollWidth <= strip.clientWidth + 1) { updateStripFade(strip); return; }
             const groups = Array.from(strip.children);
+            // Rows of one or two groups just stretch; from three groups on (even three pairs that
+            // exactly fill the row) the next group scrolls to the middle.
+            if (groups.length < 3) { updateStripFade(strip); return; }
             const lastGroup = groups[groups.length - 1];
             strip.style.setProperty('--strip-end', `${Math.max(0, (strip.clientWidth - lastGroup.offsetWidth) / 2 - 4)}px`);
             strip.classList.add('strip-centre');

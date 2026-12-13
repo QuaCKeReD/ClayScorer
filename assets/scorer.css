@@ -157,13 +157,12 @@ summary::-webkit-details-marker { display: none; }
 /* The ground field's search button sits where Chrome draws its suggestion-list arrow. */
 #field-ground::-webkit-calendar-picker-indicator { display: none !important; }
 
-/* Scoring stays portrait on phones (setupPortraitScoring in scorer.js): on a landscape phone the
-   page is turned back a quarter turn so it keeps its portrait layout. <body> becomes the scroller,
-   so fixed bars and dialogs stay put inside the turned <html>. */
-html.rot-ccw, html.rot-cw {
-    position: fixed; top: 0; left: 0; width: 100vh; height: 100vw; overflow: hidden;
-    transform-origin: top left;
+/* Scoring is portrait-only on phones (setupPortraitScoring in scorer.js). The cover shows on a
+   landscape phone unless the scorecard/PDF viewer or the Presentation is open. */
+#rotate-block { display: none; }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    body:not(:has(#deck-viewer, #deck-picker, #scorecard-viewer:not(.hidden))) #rotate-block {
+        display: flex; position: fixed; inset: 0; z-index: 200; align-items: center; justify-content: center;
+        text-align: center; padding: 24px; background: #0f172a; color: #ffffff;
+    }
 }
-html.rot-ccw { transform: translateY(100vh) rotate(-90deg); }
-html.rot-cw { transform: translateX(100vw) rotate(90deg); }
-html.rot-ccw body, html.rot-cw body { height: 100%; overflow-y: auto; overflow-x: hidden; -webkit-overflow-scrolling: touch; }
