@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-13 (pair 1.3x, idle recentre)';
+    const SCORER_BUILD = 'scorer 2026-12-13 (idle recentre retries)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3018,24 +3018,28 @@
     }
 
     // Left alone for 10 s, the page brings the shooter who's up (and their next pair) back to the
-    // middle. Not while typing, with a dialog/viewer open, Round/Course setup open, or locked.
+    // middle. It keeps checking every second until it has done so (a blocked check doesn't give up),
+    // and waits while a text field has focus, a dialog/viewer is showing, the round is locked or the
+    // rotate cover shows. Any touch, scroll or key restarts the 10 s.
     function setupIdleRecentre() {
-        let last = Date.now(), done = false;
+        let last = Date.now(), done = false, recentring = false;
         const touch = () => { last = Date.now(); done = false; };
         ['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, touch, { passive: true, capture: true }));
         window.addEventListener('scroll', () => { if (!recentring) touch(); }, { passive: true, capture: true });
-        let recentring = false;
-        setInterval(() => {
-            if (done || Date.now() - last < 10000 || document.visibilityState !== 'visible' || state.isLocked) return;
-            done = true;
-            const row = document.querySelector('#scoring-area .shooting-row');
-            if (!row) return;
+        const shown = (el) => el.getClientRects().length > 0 && !el.closest('details:not([open])');
+        const blocked = () => {
+            if (document.visibilityState !== 'visible' || state.isLocked) return 'hidden/locked';
             const a = document.activeElement;
-            if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
-            // (Clay dialogs live inside closed <details>, which still report boxes: skip those.)
-            if ([...document.querySelectorAll('[role="dialog"], #deck-picker')].some(d => d.getClientRects().length && !d.closest('details:not([open])'))) return;
-            if (document.querySelector('#setup-panel[open], #course-panel[open]')) return;
-            if (document.getElementById('rotate-block')?.getClientRects().length) return;
+            if (a && /^(INPUT|TEXTAREA)$/.test(a.tagName) && shown(a)) return 'typing';
+            if ([...document.querySelectorAll('[role="dialog"], #deck-picker')].some(shown)) return 'dialog';
+            if (document.getElementById('rotate-block')?.getClientRects().length) return 'rotated';
+            return '';
+        };
+        setInterval(() => {
+            if (done || Date.now() - last < 10000) return;
+            const row = document.querySelector('#scoring-area .shooting-row');
+            if (!row || blocked()) return;
+            done = true;
             recentring = true;
             centreShootingRow(row);
             const strip = row.querySelector('[data-score-strip]');

@@ -113,7 +113,7 @@ Once the first target is scored, Round setup folds away to give the scoring more
 - Tap the same button again to clear it back to "not shot".
 - **Undo** (top right of the stand) reverses the last tap. It goes back one step only.
 
-**Who's shooting.** An orange **Shooting** tag and outline mark the first shooter who hasn't finished the stand. Their row is magnified slightly, and the pair they shoot next is shown 30% larger. When a score finishes one shooter, or you move to another stand, the page scrolls so the next shooter's row sits in the middle of the screen. If you scroll away and leave the phone for 10 seconds, it brings the shooter and their next pair back to the middle (not while Round setup or Course setup is open, or a window is showing). On English Sporting the shooting order rotates each stand; the **First up** tag shows who leads, and they're listed first.
+**Who's shooting.** An orange **Shooting** tag and outline mark the first shooter who hasn't finished the stand. Their row is magnified slightly, and the pair they shoot next is shown 30% larger. When a score finishes one shooter, or you move to another stand, the page scrolls so the next shooter's row sits in the middle of the screen. If you scroll away and leave the phone for 10 seconds, it brings the shooter and their next pair back to the middle (it waits while you're typing in a field or a window is open). On English Sporting the shooting order rotates each stand; the **First up** tag shows who leads, and they're listed first.
 
 **Last pair alert.** When the shooter who's up has only one pair left on the stand, their tag turns red and reads **Last pair**. If what's left is a single target, such as a +1 extra clay or the Skeet option target, it reads **Last target**.
 
