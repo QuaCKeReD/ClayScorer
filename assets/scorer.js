@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-13 (shooter magnified + centred)';
+    const SCORER_BUILD = 'scorer 2026-12-13 (pair 1.3x, idle recentre)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3017,6 +3017,37 @@
         window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' });
     }
 
+    // Left alone for 10 s, the page brings the shooter who's up (and their next pair) back to the
+    // middle. Not while typing, with a dialog/viewer open, Round/Course setup open, or locked.
+    function setupIdleRecentre() {
+        let last = Date.now(), done = false;
+        const touch = () => { last = Date.now(); done = false; };
+        ['pointerdown', 'touchstart', 'keydown', 'wheel'].forEach(ev => window.addEventListener(ev, touch, { passive: true, capture: true }));
+        window.addEventListener('scroll', () => { if (!recentring) touch(); }, { passive: true, capture: true });
+        let recentring = false;
+        setInterval(() => {
+            if (done || Date.now() - last < 10000 || document.visibilityState !== 'visible' || state.isLocked) return;
+            done = true;
+            const row = document.querySelector('#scoring-area .shooting-row');
+            if (!row) return;
+            const a = document.activeElement;
+            if (a && /^(INPUT|TEXTAREA|SELECT)$/.test(a.tagName)) return;
+            // (Clay dialogs live inside closed <details>, which still report boxes: skip those.)
+            if ([...document.querySelectorAll('[role="dialog"], #deck-picker')].some(d => d.getClientRects().length && !d.closest('details:not([open])'))) return;
+            if (document.querySelector('#setup-panel[open], #course-panel[open]')) return;
+            if (document.getElementById('rotate-block')?.getClientRects().length) return;
+            recentring = true;
+            centreShootingRow(row);
+            const strip = row.querySelector('[data-score-strip]');
+            const pair = row.querySelector('.pair-current');
+            if (strip && pair && strip.classList.contains('strip-centre')) {
+                const target = stripLeftToCentre(strip, pair);
+                if (Math.abs(target - strip.scrollLeft) > 1) strip.scrollTo({ left: target, behavior: 'smooth' });
+            }
+            setTimeout(() => { recentring = false; }, 1200);
+        }, 1000);
+    }
+
     function positionScoreStrips(sArea, st, prevStripScroll) {
         const sameStand = lastStripStandId === st.id;
         const tap = lastTap;
@@ -3371,7 +3402,7 @@
                 </div>
                 <div class="text-xl font-black italic text-slate-900 flex-shrink-0">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span></div>
             </div>
-            <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : 'class="flex flex-wrap gap-1 w-full"'}>${gridHtml}${optionHtml}</div>`;
+            <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-groups score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : 'class="score-groups flex flex-wrap gap-1 w-full"'}>${gridHtml}${optionHtml}</div>`;
             sArea.appendChild(row);
         }
         const tapNow = lastTap;
@@ -3560,6 +3591,7 @@
         state = makeDefaultState();
         mountSkeleton();
         setupPortraitScoring();
+        setupIdleRecentre();
         // The stand nav sticks just under the header. Observe rather than measure once: the Tailwind
         // CDN styles the header after this runs, so its first measured height is unstyled.
         const header = document.getElementById('app-header');
