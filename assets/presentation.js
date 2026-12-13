@@ -1038,30 +1038,34 @@
             const msTicks = []; for (let v = yLo; v <= yHi + 1e-9; v += yStep) msTicks.push(Math.round(v * 100) / 100);
             // Chart points sit under the table's columns: the grid is 1.3fr + one 1fr per column with 2px
             // gaps across the same 1728px width as the chart. With the per-stand columns there are more of
-            // them, so the Shooter column is sized from the longest name (shortened to "A. Surname" when the
-            // scores wouldn't fit), and the score and percentage stay on one line, set smaller if need be.
+            // them, so the Shooter column is sized from the longest name. Score and percentage share one line
+            // when the columns are wide enough (down to 22px); otherwise the percentage goes under the score
+            // (set smaller if need be, and names shortened to "A. Surname" rather than go below 22px).
             const nCols = m.milestones.length + 1, allCols = nCols + SF.length;
-            const cellLen = (row) => `${row.hits}/${row.shot} · ${fmtPct(row.rate)} ★`.length;
-            const widest = Math.max(...m.shooters.flatMap(s => [cellLen(s), ...m.milestones.map(ms => cellLen(ms.rows[s.k])), ...SF.map(f => cellLen(f.rows[s.k]))]));
+            const rowsOf = (fn) => m.shooters.flatMap(s => [fn(s), ...m.milestones.map(ms => fn(ms.rows[s.k])), ...SF.map(f => fn(f.rows[s.k]))]);
+            const lineW = Math.max(...rowsOf(row => `${row.hits}/${row.shot} · ${fmtPct(row.rate)} ★`.length));
+            const stackW = Math.max(...rowsOf(row => Math.max(`${row.hits}/${row.shot}`.length, `${fmtPct(row.rate)} ★`.length)));
             const shortName = (name) => { const w = String(name).trim().split(/\s+/); return w.length > 1 ? `${w[0].charAt(0)}. ${w.slice(1).join(' ')}` : String(name); };
             const nameW = (names) => Math.min(500, Math.max(180, Math.max(...names.map(n => String(n).length)) * 15 + 100));   // 26px bold + chip + padding
-            let colW, firstW, cellFs = 26, short = false;
-            if (SF.length) {
-                // Full names unless that would set the scores below 22px.
-                firstW = nameW(m.shooters.map(s => s.name));
-                if ((1728 - firstW - 2 * allCols) / allCols - 8 < widest * 0.56 * 22) {
-                    short = true;
-                    firstW = nameW(m.shooters.map(s => shortName(s.name)));
+            let colW, firstW, cellFs = 26, short = false, stack = false;
+            const layout = () => {
+                if (SF.length) {
+                    firstW = nameW(m.shooters.map(s => (short ? shortName(s.name) : s.name)));
+                    colW = (1728 - firstW - 2 * allCols) / allCols;
+                } else {
+                    colW = (1728 - 2 * allCols) / (1.3 + allCols); firstW = 1.3 * colW;
                 }
-                colW = (1728 - firstW - 2 * allCols) / allCols;
-                cellFs = Math.max(15, Math.min(26, Math.floor((colW - 8) / (widest * 0.56))));
-            } else {
-                colW = (1728 - 2 * allCols) / (1.3 + allCols); firstW = 1.3 * colW;
-            }
+                // One line, set down to 22px if that's what it takes; below that, stack.
+                const lineFs = Math.min(26, Math.floor((colW - 14) / (lineW * 0.55)));
+                stack = lineFs < 22;
+                cellFs = stack ? Math.max(15, Math.min(26, Math.floor((colW - 12) / (stackW * 0.58)))) : lineFs;
+            };
+            layout();
+            if (SF.length && stack && cellFs < 22) { short = true; layout(); }
             const mcols = SF.length ? `${firstW.toFixed(1)}px repeat(${allCols}, minmax(0, 1fr))` : `1.3fr ${m.milestones.map(() => '1fr').join(' ')} 1fr`;
-            const cell = (row, lead, rule) => SF.length
-                ? `<div class="dk-c dk-ms-cell${rule ? ' dk-grp' : ''} ${lead ? 'dk-lead' : ''}" style="font-size:${cellFs}px">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`
-                : `<div class="dk-c dk-nowrap ${lead ? 'dk-lead' : ''}">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`;
+            const cell = (row, lead, rule) => (stack
+                ? `<div class="dk-c dk-stack dk-ms-cell${rule ? ' dk-grp' : ''} ${lead ? 'dk-lead' : ''}"${cellFs < 26 ? ` style="font-size:${cellFs}px"` : ''}><span>${row.hits}/${row.shot}</span><span>${fmtPct(row.rate)}${lead ? ' ★' : ''}</span></div>`
+                : `<div class="dk-c dk-ms-cell${rule ? ' dk-grp' : ''} ${lead ? 'dk-lead' : ''}"${cellFs < 26 ? ` style="font-size:${cellFs}px"` : ''}>${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`);
             const colX = (i) => firstW + 2 + i * (colW + 2);
             const msXs = Array.from({ length: allCols }, (_, i) => colX(i) + colW / 2);
             const nSh = m.shooters.length, keyRows = keyRowCount(m.shooters.map(s => s.name), 1728 - firstW);   // the key sits under the plot only
@@ -1069,13 +1073,13 @@
             // rest. Under 220px it would be too flat to read, so it is left out (the table says it all).
             const subText = [m.milestones.length ? `Running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays` : '', SF.length ? `First ${SF.length > 1 ? 'N' : SF[0].k / 2} pairs = only the first ${joinNames(SF.map(f => String(f.k / 2)))} pairs of every stand` : ''].filter(Boolean).join(' · ') + ' · ★ = leader (by hit rate)';
             const hdrExtra = !SF.length ? 0 : colW < 170 ? 75 : colW < 260 ? 36 : 0;   // headers wrapping onto 2–3 lines
-            const msRoom = 920 - 120 - 80 - 50 - nSh * Math.max(40, cellFs + 22) - keyRows * 44 - 30 - (SF.length && subText.length * 14 > 1728 ? 38 : 0) - hdrExtra;
+            const msRoom = 920 - 120 - 80 - 50 - nSh * (stack ? Math.round(cellFs * 2.2 + 8) : 48) - keyRows * 44 - 22 - (SF.length && subText.length * 12 > 1728 ? 38 : 0) - hdrExtra;
             const msChart = allCols >= 2 && msRoom >= 220;
             const msChartH = Math.min(480, msRoom);
             // Keep at least ~44px between y-axis labels.
             while (msTicks.length > 2 && (msChartH - 140) / (msTicks.length - 1) < 44) {
                 const keep = msTicks.filter((_, i) => i % 2 === 0);
-                if (keep[keep.length - 1] !== msTicks[msTicks.length - 1]) keep.push(msTicks[msTicks.length - 1]);
+                // (the top value stays only if it lands on the thinned step; otherwise it would crowd its neighbour)
                 msTicks.splice(0, msTicks.length, ...keep);
             }
             const nameCell = (s) => `<div class="dk-strong dk-nowrap dk-clip">${msChart ? chip(s) : ''}${esc(short ? shortName(s.name) : s.name)}</div>`;
@@ -1555,7 +1559,7 @@
         .dk-grid > div.dk-grp { border-left: 3px solid #64748b; }
         .dk-line { display: flex; align-items: center; }
         .dk-grid.dk-tight > div { padding: 6px 10px; }
-        .dk-grid > div.dk-ms-cell { flex-wrap: nowrap; white-space: nowrap; padding: 6px 4px; }
+        .dk-grid > div.dk-ms-cell { flex-wrap: nowrap; white-space: nowrap; padding: 3px 6px; line-height: 1.1; }
         .dk-hd { font-family: 'Oswald', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: #1e3a8a; font-size: 26px; border-bottom: 3px solid #94a3b8 !important; }
         .dk-c { justify-content: center; text-align: center; }
         .dk-strong { font-weight: 700; }
