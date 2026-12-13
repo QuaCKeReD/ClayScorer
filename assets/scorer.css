@@ -70,6 +70,16 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; m
 .score-btn-miss { background: #fee2e2; border-color: #f87171; color: #b91c1c; }
 
 .first-up-highlight { animation: lead-pulse 2s infinite; border: 2px solid #f97316 !important; }
+/* The shooter who's up is magnified slightly, and their next pair a little more (scorer.js adds
+   shooting-grow / pair-grow only when they change, so taps don't replay the zoom). */
+.shooting-row { position: relative; z-index: 1; transform: scale(1.03); background: #ffffff; border-radius: 10px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18); }
+.shooting-row.shooting-grow { animation: lead-pulse 2s infinite, shooting-grow 0.25s ease-out; }
+@keyframes shooting-grow { from { transform: scale(1); } to { transform: scale(1.03); } }
+.pair-stack.pair-current { position: relative; z-index: 1; transform: scale(1.06); box-shadow: 0 4px 12px rgba(15, 23, 42, 0.25); }
+.pair-stack.pair-current.pair-grow { animation: pair-grow 0.25s ease-out; }
+@keyframes pair-grow { from { transform: scale(1); } to { transform: scale(1.06); } }
+/* Room inside the shooter's scrolling strip so the magnified pair isn't clipped. */
+.shooting-row .score-strip { padding: 5px; margin: -5px; width: calc(100% + 10px) !important; }
 @keyframes lead-pulse {
     0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.4); }
     70% { box-shadow: 0 0 0 10px rgba(249, 115, 22, 0); }

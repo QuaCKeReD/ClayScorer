@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-13 (centred pairs, rotate notice)';
+    const SCORER_BUILD = 'scorer 2026-12-13 (shooter magnified + centred)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1497,6 +1497,7 @@
     window.nav = (d) => {
         if (state.isLocked) return;
         state.activeIdx = Math.max(0, Math.min(state.stands.length - 1, state.activeIdx + d));
+        centreShooterNext = true;
         render(); save();
     };
 
@@ -2981,6 +2982,11 @@
     // re-renders, and nudge the next group into view when a tap completes the current one.
     let lastTap = null;
     let lastStripStandId = null;
+    // The shooter who's up (and their next pair) are magnified; when that changes after a score tap
+    // or a stand change, their row scrolls to the middle of the screen.
+    let lastShootingKey = null;
+    let lastCurrentPairKey = null;
+    let centreShooterNext = false;
 
     function updateStripFade(strip) {
         const max = strip.scrollWidth - strip.clientWidth;
@@ -2994,6 +3000,21 @@
     function stripLeftToCentre(strip, el) {
         const max = strip.scrollWidth - strip.clientWidth;
         return Math.max(0, Math.min(max, Math.round(el.offsetLeft + el.offsetWidth / 2 - strip.clientWidth / 2)));
+    }
+
+    // Scroll so `row` sits in the middle of the space between the sticky stand nav and the bottom bar.
+    function centreShootingRow(row) {
+        const topEl = document.getElementById('stand-nav-wrap');
+        const barEl = document.getElementById('stand-nav-bar');
+        // Where the sticky stand nav ends once it's stuck (it may not be stuck yet near the top).
+        const headerH = parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--header-h')) || 0;
+        const top = topEl ? headerH + topEl.offsetHeight : 0;
+        const bottom = barEl ? barEl.getBoundingClientRect().top : window.innerHeight;
+        const r = row.getBoundingClientRect();
+        const delta = Math.round(r.top + r.height / 2 - (top + bottom) / 2);
+        if (Math.abs(delta) < 8) return;
+        const smooth = !matchMedia('(prefers-reduced-motion: reduce)').matches;
+        window.scrollBy({ top: delta, behavior: smooth ? 'smooth' : 'auto' });
     }
 
     function positionScoreStrips(sArea, st, prevStripScroll) {
@@ -3185,7 +3206,7 @@
             btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
             btn.setAttribute('aria-label', `${ROUND_LABEL} ${s.id}, ${progress === 'done' ? 'complete' : (progress === 'partial' ? 'in progress' : 'not started')}`);
             btn.innerHTML = `${HAS_PRESENTATION_MAP ? `R${s.id}` : s.id}${progress !== 'empty' ? `<span class="stand-nav-mark stand-nav-${progress}"></span>` : ''}`;
-            btn.onclick = () => { if (!state.isLocked) { state.activeIdx = i; render(); save(); } };
+            btn.onclick = () => { if (!state.isLocked) { state.activeIdx = i; centreShooterNext = true; render(); save(); } };
             navDiv.appendChild(btn);
             // Scroll only the nav strip (not the page) so the active stand stays visible.
             if (isActive) requestAnimationFrame(() => {
@@ -3262,6 +3283,10 @@
         const visibleShooters = Array.from({ length: n }, (_, i) => state.shooters[(i + leadIdx) % n]);
         // "Shooting" = first shooter in order who hasn't finished this stand; none once everyone's done.
         const activeShooterId = visibleShooters.find(sh => !shooterStandStats(sh.id, st).completed)?.id ?? null;
+        const shootingKey = activeShooterId === null ? null : `${st.id}:${activeShooterId}`;
+        const shooterChanged = shootingKey !== lastShootingKey;
+        lastShootingKey = shootingKey;
+        let shootingRow = null;
 
         for (let i = 0; i < n; i++) {
             const s = visibleShooters[i];
@@ -3273,7 +3298,8 @@
             const possible = total + (optionOnThisStand ? 1 : 0);
             const isShooting = s.id === activeShooterId;
             const row = document.createElement('div');
-            row.className = `p-2.5 space-y-1.5 ${isShooting ? 'first-up-highlight' : ''} ${state.isLocked ? 'pointer-events-none' : ''}`;
+            row.className = `p-2.5 space-y-1.5 ${isShooting ? `first-up-highlight shooting-row${shooterChanged ? ' shooting-grow' : ''}` : ''} ${state.isLocked ? 'pointer-events-none' : ''}`;
+            if (isShooting) shootingRow = row;
 
             const selectedStandId = HAS_PRESENTATION_MAP ? getShooterRoundStand(s.id, st.id) : st.id;
             const setupStand = HAS_PRESENTATION_MAP ? (state.stands.find(stand => stand.id === selectedStandId) || st) : st;
@@ -3293,6 +3319,10 @@
             const groupsLeft = groups.filter(g => g.some(unshot));
             if (optionOnThisStand && (optionHit === null || optionHit === undefined)) groupsLeft.push([null]);
             const lastGroupLeft = isShooting && groupsLeft.length === 1;
+            const currentGroup = isShooting && Array.isArray(groupsLeft[0]) && groupsLeft[0][0] !== null ? groupsLeft[0] : null;
+            const currentPairKey = currentGroup ? `${st.id}:${s.id}:${currentGroup[0]}` : null;
+            const pairChanged = isShooting && currentPairKey !== lastCurrentPairKey;
+            if (isShooting) lastCurrentPairKey = currentPairKey;
             const shootingTag = !isShooting ? ''
                 : lastGroupLeft
                     ? `<span class="bg-red-600 text-white text-[11px] px-1.5 py-0.5 rounded-full font-black leading-none ring-2 ring-red-200">${groupsLeft[0].length === 2 ? 'Last pair' : 'Last target'}</span>`
@@ -3314,7 +3344,7 @@
                 }).join('');
                 const labels = shotIdxs.map(idx => st.labels?.[idx] ?? '');
                 const groupDone = shotIdxs.every(idx => hits[idx] !== null && hits[idx] !== undefined);
-                return `<div class="${isExtra ? 'pair-stack pair-extra' : 'pair-stack'}" data-shots="${shotIdxs.length}" data-first="${shotIdxs[0]}" data-last="${shotIdxs[shotIdxs.length - 1]}" ${groupDone ? 'data-done' : ''} style="flex:${shotIdxs.length} 1 0; min-width:${shotIdxs.length * 40 + 8}px; --shots:${shotIdxs.length};">
+                return `<div class="${isExtra ? 'pair-stack pair-extra' : 'pair-stack'}${shotIdxs === currentGroup ? ` pair-current${pairChanged ? ' pair-grow' : ''}` : ''}" data-shots="${shotIdxs.length}" data-first="${shotIdxs[0]}" data-last="${shotIdxs[shotIdxs.length - 1]}" ${groupDone ? 'data-done' : ''} style="flex:${shotIdxs.length} 1 0; min-width:${shotIdxs.length * 40 + 8}px; --shots:${shotIdxs.length};">
                     ${caption ? `<div class="text-[11px] font-bold text-slate-700 text-center leading-none pt-0.5">${caption}</div>` : ''}
                     <div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, true)).join('')}</div>
                     <div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, false)).join('')}</div>
@@ -3344,7 +3374,11 @@
             <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : 'class="flex flex-wrap gap-1 w-full"'}>${gridHtml}${optionHtml}</div>`;
             sArea.appendChild(row);
         }
+        const tapNow = lastTap;
         if (SCROLL_SCORE_ROWS) positionScoreStrips(sArea, st, prevStripScroll);
+        lastTap = null;
+        if (shootingRow && shooterChanged && (tapNow || centreShooterNext)) centreShootingRow(shootingRow);
+        centreShooterNext = false;
 
         // Leaderboard
         const lbHeader = document.getElementById('lb-header');
