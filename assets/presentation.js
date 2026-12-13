@@ -145,6 +145,16 @@
             });
             return { k, scope: k, rows, leaders: leadersBy(shooters, s => rows[s.k].rate) };
         });
+        // ...and the score from only the first 6 / 8 / 10 / 12 clays of every stand added up (3–6 pairs),
+        // for each count shorter than the longest stand: who starts a stand well and who fades on the later pairs.
+        const standFirsts = [6, 8, 10, 12].filter(k => k < maxTargets).map(k => {
+            const rows = shooters.map(s => {
+                let h = 0, n = 0;
+                s.rawStands.forEach(st => st.hits.slice(0, k).forEach(v => { if (v !== null) { n++; if (v) h++; } }));
+                return { hits: h, shot: n, rate: pct(h, n) };
+            });
+            return { k, rows, leaders: leadersBy(shooters, s => rows[s.k].rate) };
+        });
 
         // Stand stories
         const standIdx = stands.map((_, i) => i).filter(si => squad.perStand[si].shot > 0);
@@ -177,7 +187,7 @@
         const pairsExist = shooters.some(s => s.barrel.pairs > 0);
         // Both kinds of pair were shot: the barrel slide compares them.
         const pairKinds = squad.barrel.repN > 0 && squad.barrel.simN > 0;
-        return { pairKinds, types, ranges, data, SL, stands, nStands, standName, shooters, ranked, squad, milestones, best, worst, contrast, pairsExist, maxTargets };
+        return { pairKinds, types, ranges, data, SL, stands, nStands, standName, shooters, ranked, squad, milestones, standFirsts, best, worst, contrast, pairsExist, maxTargets };
     }
 
     function longestRun(seq, value) {
@@ -518,6 +528,7 @@
                 })() : null
             } : null,
             milestones: m.milestones.length ? m.milestones.map(ms => ({ afterFirstClays: ms.k, leaders: ms.leaders.map(s => s.name), leaderPct: P(ms.rows[ms.leaders[0].k].rate) })) : null,
+            firstClaysOfEachStand: m.standFirsts.length ? m.standFirsts.map(f => ({ firstClaysOfEachStand: f.k, leaders: f.leaders.map(s => s.name), leaderPct: P(f.rows[f.leaders[0].k].rate) })) : null,
             barrels: m.pairsExist ? { firstPct: P(pct(m.squad.barrel.b1h, m.squad.barrel.b1n)), secondPct: P(pct(m.squad.barrel.b2h, m.squad.barrel.b2n)), doubles: m.squad.barrel.doubles, blanks: m.squad.barrel.blanks, pairs: m.squad.barrel.pairs, ...(m.pairKinds ? { onReportPairsPct: P(pct(m.squad.barrel.repH, m.squad.barrel.repN)), simPairsPct: P(pct(m.squad.barrel.simH, m.squad.barrel.simN)) } : {}) } : null,
             clayTypes: m.types.length ? m.types.map(t => ({ type: t, hits: m.squad.byType[t].hits, shot: m.squad.byType[t].shot, squadPct: P(pct(m.squad.byType[t].hits, m.squad.byType[t].shot)) })) : null,
             distances: m.ranges.length ? m.ranges.map(r => ({ range: r, hits: m.squad.byRange[r].hits, shot: m.squad.byRange[r].shot, squadPct: P(pct(m.squad.byRange[r].hits, m.squad.byRange[r].shot)) })) : null,
@@ -1011,8 +1022,10 @@
 
         // 4. Milestones (only the counts shorter than the full card): the table, then each shooter's
         // hit rate at every milestone and the full card as a line chart below it.
-        if (m.milestones.length) {
-            const mcols = `1.3fr ${m.milestones.map(() => '1fr').join(' ')} 1fr`;
+        // After Full card: the first 6 / 8 / 10 / 12 clays of every stand (not on the chart: they aren't a
+        // point in the round).
+        if (m.milestones.length || m.standFirsts.length) {
+            const SF = m.standFirsts;
             const full = m.shooters[0] ? m.shooters[0].scheduled : '';
             const msSeries = m.shooters.map(s => ({ colour: s.colour, marker: s.marker, values: [...m.milestones.map(ms => ms.rows[s.k].rate), s.rate] }));
             const msVals = msSeries.flatMap(s => s.values).filter(v => v !== null && v !== undefined);
@@ -1022,14 +1035,31 @@
             const yStep = yHi - yLo > 0.5 ? 0.2 : 0.1;
             const msTicks = []; for (let v = yLo; v <= yHi + 1e-9; v += yStep) msTicks.push(Math.round(v * 100) / 100);
             // Chart points sit under the table's columns: the grid is 1.3fr + one 1fr per column with 2px
-            // gaps across the same 1728px width as the chart.
-            const nCols = m.milestones.length + 1, colW = (1728 - 2 * nCols) / (1.3 + nCols), firstW = 1.3 * colW;
+            // gaps across the same 1728px width as the chart. With the per-stand columns there are more of
+            // them, so the Shooter column is sized from the longest name instead, and narrow columns show
+            // the score above the percentage.
+            const nCols = m.milestones.length + 1, allCols = nCols + SF.length;
+            let colW, firstW;
+            if (SF.length) {
+                firstW = Math.min(500, Math.max(220, Math.max(...m.shooters.map(s => String(s.name).length)) * 15 + 100));
+                colW = (1728 - firstW - 2 * allCols) / allCols;
+            } else {
+                colW = (1728 - 2 * allCols) / (1.3 + allCols); firstW = 1.3 * colW;
+            }
+            const mcols = SF.length ? `${firstW.toFixed(1)}px repeat(${allCols}, minmax(0, 1fr))` : `1.3fr ${m.milestones.map(() => '1fr').join(' ')} 1fr`;
+            const cellText = (row) => `${row.hits}/${row.shot} · ${fmtPct(row.rate)} ★`.length;
+            const widest = Math.max(...m.shooters.flatMap(s => [cellText(s), ...m.milestones.map(ms => cellText(ms.rows[s.k])), ...SF.map(f => cellText(f.rows[s.k]))]));
+            const stack = widest * 13.5 + 38 > colW;
+            const cell = (row, lead) => (stack
+                ? `<div class="dk-c dk-stack ${lead ? 'dk-lead' : ''}"><span>${row.hits}/${row.shot}</span><span>${fmtPct(row.rate)}${lead ? ' ★' : ''}</span></div>`
+                : `<div class="dk-c dk-nowrap ${lead ? 'dk-lead' : ''}">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`);
             const msXs = Array.from({ length: nCols }, (_, i) => firstW + 2 + i * (colW + 2) + colW / 2);
             const nSh = m.shooters.length, keyRows = keyRowCount(m.shooters.map(s => s.name), 1728 - firstW);   // the key sits under the plot only
             // About 920px below the top padding: heading + subtitle, roast, table, keys; the chart takes the
             // rest. Under 220px it would be too flat to read, so it is left out (the table says it all).
-            const msRoom = 920 - 120 - 80 - 50 - nSh * 48 - keyRows * 44 - 30;
-            const msChart = msRoom >= 220;
+            const subText = [m.milestones.length ? `Running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays` : '', SF.length ? `First ${SF.length > 1 ? 'N' : SF[0].k} / stand = only the first ${joinNames(SF.map(f => String(f.k)))} clays of every stand` : ''].filter(Boolean).join(' · ') + ' · ★ = leader (by hit rate)';
+            const msRoom = 920 - 120 - 80 - 50 - nSh * (stack ? 64 : 48) - keyRows * 44 - 30 - (subText.length * 14 > 1728 ? 38 : 0) - (stack ? 36 : 0);
+            const msChart = m.milestones.length > 0 && msRoom >= 220;
             const msChartH = Math.min(480, msRoom);
             // Keep at least ~44px between y-axis labels.
             while (msTicks.length > 2 && (msChartH - 140) / (msTicks.length - 1) < 44) {
@@ -1039,16 +1069,14 @@
             }
             add('dk-alt', `
                 <h2 class="dk-h">Milestones</h2>
-                <div class="dk-sub">The running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays of the card · ★ = leader at that point (by hit rate)</div>
-                ${slideRoast(say('milestones', () => milestoneRoast(m)))}
-                <div class="dk-grid dk-tight" style="grid-template-columns:${msChart ? mcols : `minmax(0, 380px) ${m.milestones.map(() => '1fr').join(' ')} 1fr`}">
+                <div class="dk-sub">${SF.length ? subText : `The running score after the first ${joinNames(m.milestones.map(ms => String(ms.k)))} clays of the card · ★ = leader at that point (by hit rate)`}</div>
+                ${m.milestones.length ? slideRoast(say('milestones', () => milestoneRoast(m))) : ''}
+                <div class="dk-grid dk-tight${stack ? ' dk-ms-stack' : ''}" style="grid-template-columns:${msChart || SF.length ? mcols : `minmax(0, 380px) ${m.milestones.map(() => '1fr').join(' ')} 1fr`}">
                     <div class="dk-hd">Shooter</div>
                     ${m.milestones.map(ms => `<div class="dk-hd dk-c">After ${ms.k}</div>`).join('')}
                     <div class="dk-hd dk-c">Full card (${full})</div>
-                    ${m.shooters.map(s => `<div class="dk-strong dk-nowrap dk-clip">${msChart ? whoDot(s) : who(s)}</div>${m.milestones.map(ms => {
-                        const row = ms.rows[s.k]; const lead = ms.leaders.includes(s);
-                        return `<div class="dk-c dk-nowrap ${lead ? 'dk-lead' : ''}">${row.hits}/${row.shot} · ${fmtPct(row.rate)}${lead ? ' ★' : ''}</div>`;
-                    }).join('')}<div class="dk-c">${s.hits}/${s.shot} · ${fmtPct(s.rate)}</div>`).join('')}
+                    ${SF.map(f => `<div class="dk-hd dk-c">First ${f.k} / stand</div>`).join('')}
+                    ${m.shooters.map(s => `<div class="dk-strong dk-nowrap dk-clip">${msChart ? whoDot(s) : who(s)}</div>${m.milestones.map(ms => cell(ms.rows[s.k], ms.leaders.includes(s))).join('')}${cell(s, false)}${SF.map(f => cell(f.rows[s.k], f.leaders.includes(s))).join('')}`).join('')}
                 </div>
                 ${msChart ? `<div class="dk-chart dk-ms-chart">${lineChart({
                     series: msSeries,
@@ -1060,6 +1088,7 @@
                 <div class="dk-keys" style="margin-left:${firstW.toFixed(1)}px">${m.shooters.map(s => `<div><svg width="36" height="36" viewBox="0 0 36 36">${marker(s.marker, 18, 18, 10, s.colour)}</svg><strong>${esc(s.name)}</strong></div>`).join('')}</div>` : ''}`,
                 m.milestones.map(ms => `After ${ms.k} clays: ` + m.shooters.map(s => `${s.name} ${ms.rows[s.k].hits}/${ms.rows[s.k].shot} (${fmtPct(ms.rows[s.k].rate)})`).join(', ')).join('\n')
                 + `\nFull card: ` + m.shooters.map(s => `${s.name} ${s.hits}/${s.shot} (${fmtPct(s.rate)})`).join(', ')
+                + SF.map(f => `\nFirst ${f.k} clays of every stand: ` + m.shooters.map(s => `${s.name} ${f.rows[s.k].hits}/${f.rows[s.k].shot} (${fmtPct(f.rows[s.k].rate)})`).join(', ')).join('')
                 + (msChart ? '\nChart: each shooter\'s hit rate at every milestone and at the end of the card.' : ''));
         }
 
@@ -1510,6 +1539,7 @@
         .dk-grid > div.dk-grp { border-left: 3px solid #64748b; }
         .dk-line { display: flex; align-items: center; }
         .dk-grid.dk-tight > div { padding: 6px 10px; }
+        .dk-grid.dk-ms-stack > div.dk-stack { padding: 3px 8px; line-height: 1.1; }
         .dk-hd { font-family: 'Oswald', sans-serif; font-weight: 600; text-transform: uppercase; letter-spacing: 1px; color: #1e3a8a; font-size: 26px; border-bottom: 3px solid #94a3b8 !important; }
         .dk-c { justify-content: center; text-align: center; }
         .dk-strong { font-weight: 700; }
