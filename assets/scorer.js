@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-06 (deck sim pairs)';
+    const SCORER_BUILD = 'scorer 2026-12-13 (portrait scoring)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -2428,6 +2428,34 @@
         viewer = null;
     }
 
+    // Scoring is portrait-only on phones; the scorecard/PDF viewers and the Presentation may turn.
+    // iOS can't lock the screen, so a landscape phone gets the #rotate-block cover (CSS in scorer.css,
+    // which also lifts it while a viewer is open). Where the browser allows it (Android, installed app),
+    // the orientation is also locked to portrait and unlocked while a viewer is open.
+    function setupPortraitScoring() {
+        const cover = document.createElement('div');
+        cover.id = 'rotate-block';
+        cover.className = 'no-print';
+        cover.setAttribute('role', 'alert');
+        cover.innerHTML = `<div><i data-lucide="smartphone" class="w-14 h-14 mx-auto mb-4"></i>
+            <p class="text-lg font-bold">Turn your phone upright</p>
+            <p class="text-sm mt-1 opacity-80">Scoring works in portrait. The scorecard, PDF and presentation views can be turned.</p></div>`;
+        document.body.appendChild(cover);
+        const so = screen.orientation;
+        if (!so || typeof so.lock !== 'function' || !matchMedia('(pointer: coarse)').matches) return;
+        const viewing = () => !!document.querySelector('#deck-viewer, #deck-picker, #scorecard-viewer:not(.hidden)');
+        let locked = null;
+        const sync = () => {
+            const want = !viewing();
+            if (want === locked) return;
+            locked = want;
+            if (want) so.lock('portrait').catch(() => { locked = null; });
+            else try { so.unlock(); } catch (e) {}
+        };
+        new MutationObserver(sync).observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ['class'] });
+        sync();
+    }
+
     window.showScorecard = () => openViewer('scorecard');
     window.showPdf = () => openViewer('pdf');
 
@@ -3493,6 +3521,7 @@
     document.addEventListener('DOMContentLoaded', () => {
         state = makeDefaultState();
         mountSkeleton();
+        setupPortraitScoring();
         // The stand nav sticks just under the header. Observe rather than measure once: the Tailwind
         // CDN styles the header after this runs, so its first measured height is unstyled.
         const header = document.getElementById('app-header');

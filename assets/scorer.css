@@ -154,3 +154,13 @@ summary::-webkit-details-marker { display: none; }
 
 /* The ground field's search button sits where Chrome draws its suggestion-list arrow. */
 #field-ground::-webkit-calendar-picker-indicator { display: none !important; }
+
+/* Scoring is portrait-only on phones (setupPortraitScoring in scorer.js). The cover shows on a
+   landscape phone unless the scorecard/PDF viewer or the Presentation is open. */
+#rotate-block { display: none; }
+@media (orientation: landscape) and (max-height: 500px) and (pointer: coarse) {
+    body:not(:has(#deck-viewer, #deck-picker, #scorecard-viewer:not(.hidden))) #rotate-block {
+        display: flex; position: fixed; inset: 0; z-index: 200; align-items: center; justify-content: center;
+        text-align: center; padding: 24px; background: #0f172a; color: #ffffff;
+    }
+}

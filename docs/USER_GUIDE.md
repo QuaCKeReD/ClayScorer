@@ -101,6 +101,8 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 <img src="guide/scoring.png" width="300" alt="Scoring a stand">
 
+**Hold the phone upright.** Scoring is portrait-only on phones. If you turn the phone sideways on a scoring page, the page is covered by a "Turn your phone upright" message until you turn it back, so a sideways tap can't score the wrong shooter. The scorecard, PDF and Presentation views still turn, so you can watch the slides full width. On Android, if the browser allows it, the app also locks the screen upright instead. Tablets and computers aren't affected.
+
 **Moving between stands.** The numbered buttons under the header take you to a stand: **R1–R5** for rounds on Sportrap and Compak, stations on Skeet. You can also use **Prev** and **Next** at the bottom. A small dot on a stand button shows its progress: amber while it's partly shot, green once the whole squad has finished it. A finished stand's button also turns light green.
 
 **Recording a target.** Each shooter has a row of boxes, grouped as they are thrown: *Pair 1, Pair 2…* on Sporting, *Single / On report / Sim pair* on Sportrap and Compak.
