@@ -174,6 +174,20 @@ You can record how each clay is presented. It's optional, and it doesn't affect 
 - **English Sporting:** the **Clay presentation** section sits in each stand's scoring card, with one button per clay (Clay 1, Clay 2, and Extra for a +1). The heading shows how many clays are described, e.g. *2/3 described*. Tap the heading to show or hide the section; each device remembers your choice.
 - **Sportrap and Compak:** use **Course setup › Presentations**, which describes presentations A, B, C… once for the whole course. The printed and shared scorecards list them once, followed by each stand's menu.
 
+### Describing the clays in your own words
+
+Above the clay buttons there's a text box, **Describe the clays in your own words**: one per stand on English Sporting, one for the whole course on Sportrap and Compak. Type the clays the way you'd say them, for example *Left to right crosser at 25 m, then a teal going away. Extra: rabbit right to left*, or on Sportrap *A: battue from the left, high. B: incomer, black mini*. The text is saved with the round, printed in italics above the clay list on the presentations page of the scorecard image and the PDF, and included in the CSV. It doesn't appear on the Presentation deck.
+
+Tap **Fill in clays** to turn the text into the clay fields:
+
+<img src="guide/clay-text-review.png" width="300" alt="Fill in clays review">
+
+- **Who reads it.** When you're signed in and the server has it set up, Claude reads the text (a few seconds). Otherwise, offline or signed out, the app uses simple word matching on your phone, which picks up the usual words (crosser, teal, rabbit, L to R, going away, midi, 30 yards…) but not much more. The window says which was used.
+- **Check before applying.** The window lists, for each clay, what it will add and the description that results. Tap **Apply** to fill them in, or **Cancel**.
+- **Only empty fields are filled.** Anything already set on a clay, by you or by an earlier Fill in clays, is kept, even if the text says something different. The window lists those as *Already set, kept*. So you can fill in from the text, fix things by hand, then edit the text and fill in again without losing your changes.
+- **What it can't place** (speeds, landmarks, a trap letter that isn't on the course) is listed under *Not used* when Claude reads it.
+- A clay that had nothing described gets the usual defaults too (see below), just like tapping a field yourself.
+
 Tap a clay to open its description window:
 
 <img src="guide/clay-dialog.png" width="300" alt="Clay presentation window">

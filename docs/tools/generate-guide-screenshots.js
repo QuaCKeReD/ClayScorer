@@ -85,11 +85,16 @@ const SQUAD = [
     toggleClayMeta(0, 'presentation', 'Crosser'); toggleClayMeta(0, 'direction', 'LR'); toggleClayMeta(0, 'distance', '20-30'); toggleClayMeta(0, 'clayFace', 'Belly');
     toggleClayMeta(1, 'presentation', 'Teal'); toggleClayMeta(1, 'direction', 'Away'); toggleClayMeta(1, 'travelling', 'Up');
   });
+  await p.evaluate(() => { updatePresentationText('Left to right crosser at 25 m, then a teal going away. Extra: rabbit right to left', true); nav(1); nav(-1); });
   await scrollTo('#scoring-card', 130);
   await shot('clay-presentation');
   await p.locator('[data-clay-meta-control][data-clay-idx="0"] summary').click();
   await shot('clay-dialog');
   await p.evaluate(() => closeClayMeta());
+  await p.locator('#presentation-text-btn').click();
+  await p.waitForSelector('#clay-text-review');
+  await shot('clay-text-review');
+  await p.evaluate(() => closeClayTextReview());
 
   // 5. History (needs a couple of named rounds)
   await p.evaluate(() => { newRound(); });

@@ -84,6 +84,12 @@ const META_POOL = [
             described++;
           }
         });
+        // Free-text descriptions: stands 1 and 2 (ESP), the course (STR/CSP)
+        goTo(0);
+        updatePresentationText(window.DISCIPLINE.id === 'sporting'
+          ? 'Crosser left to right off the tower at about 25 m, then a battue from the right, high and dropping.'
+          : 'A: rabbit quartering in from the right. B: pink mini crosser close in. C: black midi looper going away.', true);
+        if (window.DISCIPLINE.id === 'sporting') { goTo(1); updatePresentationText('Rabbit along the hedge right to left, then a pink mini crossing right to left close in.', true); }
         goTo(0);
       }
       // Sportrap / Compak: a menu for each stand

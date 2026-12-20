@@ -34,6 +34,10 @@ services:
       PRESENTATION_MODEL: ${PRESENTATION_MODEL:-}
       PRESENTATION_WRITES_PER_HOUR: ${PRESENTATION_WRITES_PER_HOUR:-30}
       PRESENTATION_WRITER_MOCK: ${PRESENTATION_WRITER_MOCK:-}
+      # Clay presentation text → clay fields ("Fill in clays", same API key).
+      CLAY_TEXT_MODEL: ${CLAY_TEXT_MODEL:-}
+      CLAY_TEXT_READS_PER_HOUR: ${CLAY_TEXT_READS_PER_HOUR:-60}
+      CLAY_TEXT_MOCK: ${CLAY_TEXT_MOCK:-}
       # Weekly re-download of the CPSA grounds list from clayshooting.co.uk (off = never).
       CPSA_GROUNDS_REFRESH: ${CPSA_GROUNDS_REFRESH:-}
     volumes:

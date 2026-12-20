@@ -114,6 +114,16 @@ The Presentation deck can have Claude write its titles, gags and roasts (Export 
 - **Privacy.** The round's shooter names, scores, gun and cartridge details, weather and notes go to Anthropic. The result is stored with the round, not on the server.
 - **Testing.** `PRESENTATION_WRITER_MOCK=1` returns canned lines without calling the API.
 
+## Clay presentation text ("Fill in clays")
+
+Each English Sporting stand (and the Sportrap / Compak course) has a free-text box for describing the clays in your own words. **Fill in clays** sends the text to Claude, which turns it into the clay fields (presentation, direction, distance, size…). The app shows what it read and fills only fields that are still empty. It uses the same `ANTHROPIC_API_KEY`. Without a key, or offline, or signed out, the app falls back to simple word matching on the device.
+
+- **Model.** `CLAY_TEXT_MODEL`, default `claude-opus-5-5`, at low effort. Server-side fallbacks are on.
+- **Cost.** One small request per tap: the description and the clay labels in, a short JSON answer out. See [pricing](https://www.anthropic.com/pricing).
+- **Who and how often.** Signed-in users only, `CLAY_TEXT_READS_PER_HOUR` per user (default 60).
+- **Privacy.** Only the description text, the discipline and the clay labels are sent. Nothing is stored on the server.
+- **Testing.** `CLAY_TEXT_MOCK=1` returns a fixed reading without calling the API.
+
 ## Moving existing rounds
 
 **From the old Firebase cloud sync:** sign in to this server (Account & users), then open
@@ -157,4 +167,6 @@ The app's service worker picks up new versions when `CACHE_NAME` in `service_wor
 | `SCORECARD_MODEL` | `claude-opus-5-5` | Claude model used to read scorecards |
 | `PRESENTATION_MODEL` | `claude-sonnet-5-5` | Claude model for the deck's Write with AI |
 | `PRESENTATION_WRITES_PER_HOUR` | `30` | AI write-ups per user per hour |
+| `CLAY_TEXT_MODEL` | `claude-opus-5-5` | Claude model that reads clay presentation text |
+| `CLAY_TEXT_READS_PER_HOUR` | `60` | Clay descriptions read per user per hour |
 | `CPSA_GROUNDS_REFRESH` | on | `off` stops the weekly download of the CPSA grounds list |

@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-20 (pairs per stand default)';
+    const SCORER_BUILD = 'scorer 2026-12-20 (clay presentation text)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1373,6 +1373,225 @@
 
     window.closeClayMeta = () => closeClayMetaControls();
 
+    // ---- Clay presentation text: the clays described in the user's own words. ESP keeps one per
+    // stand (stand.presentationText), STR/CSP one for the course (state.coursePresentationText);
+    // both stored only when non-empty. "Fill in clays" reads it (Claude via /api/clays/interpret,
+    // else simple word matching on the device), shows a review, and fills only empty fields.
+    function presentationTextBoxHtml(onDark) {
+        const example = HAS_PRESENTATION_MAP
+            ? 'e.g. A: battue from the left, high. B: rabbit right to left, 20 m. C: driven midi'
+            : 'e.g. Left-to-right crosser at 25 m, then a rabbit right to left. Extra: driven bird';
+        return `<div class="${onDark ? 'px-3 pb-2' : 'mb-2'} space-y-1">
+            <label for="presentation-text" class="block text-xs font-semibold ${onDark ? 'text-white' : 'text-slate-800'}">Describe the clays in your own words</label>
+            <textarea id="presentation-text" rows="2" placeholder="${example}" oninput="updatePresentationText(this.value, false)" onchange="updatePresentationText(this.value, true)"
+                class="block w-full min-w-0 bg-white border border-slate-400 rounded-lg px-2 py-1.5 text-sm text-slate-900"></textarea>
+            <div class="flex items-center justify-between gap-2">
+                <span class="text-[11px] ${onDark ? 'text-slate-200' : 'text-slate-600'}">Shown on the scorecard and PDF. Fill in clays only fills fields that are still empty.</span>
+                <button type="button" id="presentation-text-btn" onclick="interpretPresentationText()" class="${BTN_SMALL} flex-shrink-0 inline-flex items-center gap-1 bg-orange-500 text-white border-orange-500 disabled:opacity-50"><i data-lucide="wand-sparkles" class="w-3.5 h-3.5"></i> Fill in clays</button>
+            </div>
+        </div>`;
+    }
+    const presentationTextFor = () => (HAS_PRESENTATION_MAP ? state.coursePresentationText : state.stands[state.activeIdx]?.presentationText) || '';
+    window.updatePresentationText = (v, commit) => {
+        if (state.isLocked || !HAS_STAND_DESCRIPTIONS) return;
+        const text = commit ? String(v).trim() : String(v);
+        if (HAS_PRESENTATION_MAP) {
+            if (text.trim()) state.coursePresentationText = text; else delete state.coursePresentationText;
+        } else {
+            const st = state.stands[state.activeIdx];
+            if (!st) return;
+            if (text.trim()) st.presentationText = text; else delete st.presentationText;
+        }
+        if (commit) save(); else saveStateOnly();
+    };
+
+    // Reading fields: the clay dialog's fields, with Direction split into its two halves.
+    const CLAY_TEXT_FIELDS = ['presentation', 'lateral', 'depth', 'distance', 'starting', 'travelling', 'claySize', 'clayFace', 'clayVisibility', 'colour'];
+    const CLAY_TEXT_FIELD_LABEL = { presentation: 'Presentation', lateral: 'Direction', depth: 'Direction', distance: 'Distance', starting: 'Starting', travelling: 'Travelling', claySize: 'Clay size', clayFace: 'Clay face', clayVisibility: 'Face amount', colour: 'Colour' };
+    const clayTextValueText = (k, v) => (k === 'lateral' || k === 'depth' ? clayOptionText('direction', v) : k === 'distance' ? `${clayOptionText('distance', v)} m` : v);
+    const metaFieldValue = (meta, k) => (k === 'lateral' ? ['LR', 'RL'].find(d => (meta.direction || []).includes(d)) || ''
+        : k === 'depth' ? ['Away', 'Towards'].find(d => (meta.direction || []).includes(d)) || '' : meta[k] || '');
+
+    // Simple word matching (no server, offline or signed out). Splits the text between the clays
+    // by their labels ("first", "second", "extra", "A:"), else by "then" / ";" / new lines.
+    const LOCAL_CLAY_WORDS = [
+        ['presentation', 'Rabbue', /\brabbues?\b/], ['presentation', 'Rabbit', /\brabbits?\b|\brollers?\b/],
+        ['presentation', 'Crosser', /\bcross(er|ers|ing)\b/], ['presentation', 'Teal', /\bteals?\b/],
+        ['presentation', 'Driven', /\bdriven\b|\bincomers?\b/], ['presentation', 'Overhead', /\boverheads?\b/],
+        ['presentation', 'Looper', /\bloop(er|ers|ing)\b/], ['presentation', 'Chondelle', /\bch[oa]n?delles?\b/],
+        ['presentation', 'Battue', /\bbatt?ues?\b/], ['presentation', 'Crow', /\bcrows?\b/],
+        ['lateral', 'LR', /\bl\s*(?:-|→|->|>|to)\s*r\b|\bleft\s+to\s+right\b/], ['lateral', 'RL', /\br\s*(?:-|→|->|>|to)\s*l\b|\bright\s+to\s+left\b/],
+        ['depth', 'Away', /\bgoing\s+away\b|\boutgoing\b|\bquartering\s+away\b/], ['depth', 'Towards', /\bincoming\b|\bcoming\s+(?:in|towards)\b|\btowards\s+you\b/],
+        ['claySize', 'Midi90', /\bmidis?\b/], ['claySize', 'Mini70', /\bminis?\b/], ['claySize', 'Std110', /\bstandards?\b/],
+        ['clayFace', 'Edge', /\bedge[\s-]?on\b/], ['clayFace', 'Belly', /\bbell(y|ies)\b|\bunderside\b/], ['clayFace', 'Top', /\bshowing\s+(?:its\s+|the\s+)?top\b|\bdome\b/],
+        ['starting', 'Low', /\bstart(?:s|ing)?\s+low\b/], ['starting', 'Mid', /\bstart(?:s|ing)?\s+(?:mid|middle)\b/], ['starting', 'High', /\bstart(?:s|ing)?\s+high\b/],
+        ['starting', 'High', /\bhigh\b/], ['starting', 'Low', /\blow\b/],
+        ['travelling', 'Up', /\brising\b|\bclimbing\b/], ['travelling', 'Down', /\bdropping\b|\bfalling\b/], ['travelling', 'Level', /\blevel\b|\bflat\b/],
+        ['colour', 'Orange', /\borange\b/], ['colour', 'Black', /\bblack\b/], ['colour', 'Pink', /\bpink\b/], ['colour', 'Green', /\bgreen\b/]
+    ];
+    function localClayFields(segment) {
+        const t = ` ${segment.toLowerCase()} `;
+        const out = {};
+        LOCAL_CLAY_WORDS.forEach(([k, v, re]) => { if (!out[k] && re.test(t)) out[k] = v; });
+        const d = t.match(/(\d+(?:\.\d+)?)\s*(m|metres?|meters?|yds?|yards?)\b/);
+        if (d) {
+            const m = parseFloat(d[1]) * (/^y/.test(d[2]) ? 0.91 : 1);
+            out.distance = m < 5 ? '0-5' : m < 10 ? '5-10' : m < 15 ? '10-15' : m < 20 ? '15-20' : m < 30 ? '20-30' : '30+';
+        }
+        return out;
+    }
+    function localReadClayText(text, labels) {
+        const read = labels.map(() => ({}));
+        const marks = [];
+        if (HAS_PRESENTATION_MAP) {
+            labels.forEach((label, i) => {
+                const letter = label.split('/').pop();
+                const re = new RegExp(`(?:^|[\\s,;(])(?:trap\\s+)?${letter}\\s*(?:[:\\-–).=]|is\\b)|\\btrap\\s+${letter}\\b`, 'gi');
+                let m; while ((m = re.exec(text))) marks.push({ i, at: m.index });
+                // "C quartering away…": a capital letter starting a sentence.
+                const start = new RegExp(`(?:^|[.;\\n]\\s*)(${letter})\\s+\\S`, 'g');
+                while ((m = start.exec(text))) { const at = m.index + m[0].indexOf(m[1]); if (!marks.some(x => Math.abs(x.at - at) < 3)) marks.push({ i, at }); }
+            });
+        } else {
+            const res = [/\b(?:clay|bird|target)\s*1\b|\b(?:first|1st)\b/gi, /\b(?:clay|bird|target)\s*2\b|\b(?:second|2nd)\b/gi, /\bextra\b|\+\s*1\b|\bsingle\b/gi];
+            labels.forEach((label, i) => {
+                const re = label === 'Extra' ? res[2] : res[i];
+                if (!re) return;
+                let m; while ((m = re.exec(text))) marks.push({ i, at: m.index });
+            });
+        }
+        marks.sort((a, b) => a.at - b.at);
+        const merge = (i, seg) => { const f = localClayFields(seg); Object.keys(f).forEach(k => { if (!read[i][k]) read[i][k] = f[k]; }); };
+        marks.forEach((mk, n) => merge(mk.i, text.slice(mk.at, n + 1 < marks.length ? marks[n + 1].at : undefined)));
+        // Text before the first label (or all of it) goes to the clays no label named, in order.
+        const lead = marks.length ? text.slice(0, marks[0].at) : text;
+        const free = labels.map((l, i) => i).filter(i => !marks.some(mk => mk.i === i));
+        if (lead.trim() && free.length) {
+            const hasType = (seg) => !!localClayFields(seg).presentation;
+            let parts = lead.split(/\bthen\b|\bfollowed\s+by\b|;|\n|\s\/\s|\s\+\s|\s&\s/i).filter(x => x.trim());
+            if (parts.length < 2) {
+                const byAnd = lead.split(/\band\b|,/i).filter(hasType);
+                if (byAnd.length >= 2) parts = byAnd;
+            }
+            const pairFree = free.filter(i => labels[i] !== 'Extra');
+            if (parts.length === 1 && !HAS_PRESENTATION_MAP && /\b(?:pair\s+of|both|two)\b/i.test(lead)) pairFree.forEach(i => merge(i, parts[0]));
+            else parts.slice(0, free.length).forEach((seg, n) => merge(free[n], seg));
+        }
+        return { clays: labels.map((label, i) => ({ label, ...read[i] })), unmatched: [] };
+    }
+
+    // Fills one clay from a reading, only where the field is empty. Returns what it added and kept.
+    // A clay nobody had described also gets the presentation's usual defaults and the dialog's defaults.
+    function fillClayFromReading(meta, reading) {
+        const fresh = isClayMetaEmpty(meta);
+        const adds = [], kept = [];
+        CLAY_TEXT_FIELDS.forEach(k => {
+            const v = reading[k];
+            if (!v) return;
+            const cur = metaFieldValue(meta, k);
+            if (cur) { if (cur !== v) kept.push([k, cur, v]); return; }
+            adds.push([k, v]);
+            if (k === 'lateral' || k === 'depth') meta.direction = CLAY_META_OPTIONS.direction.filter(d => d === v || (meta.direction || []).includes(d));
+            else meta[k] = v;
+        });
+        if (!adds.length) return { adds, kept };
+        const added = new Set(adds.map(([k]) => k));
+        if (fresh) {
+            const { depth, ...rest } = CLAY_PRESENTATION_DEFAULTS[meta.presentation] || {};
+            Object.entries(rest).forEach(([k, v]) => { if (!meta[k] && !added.has(k)) meta[k] = v; });
+            if (depth && !metaFieldValue(meta, 'depth')) meta.direction = CLAY_META_OPTIONS.direction.filter(d => d === depth || (meta.direction || []).includes(d));
+            Object.entries(CLAY_META_DEFAULTS).forEach(([k, v]) => { if (!meta[k]) meta[k] = v; });
+            if (meta.clayFace === 'Edge' && !added.has('clayVisibility')) meta.clayVisibility = '';
+        }
+        const manual = adds.map(([k]) => (k === 'depth' ? 'direction' : k)).filter(k => CLAY_MANUAL_KEYS.includes(k));
+        if (manual.length) meta.manual = [...new Set([...(meta.manual || []), ...manual])];
+        return { adds, kept };
+    }
+
+    let clayTextReading = null;   // { reading, standIdx, via } while the review is open
+    window.interpretPresentationText = async () => {
+        if (state.isLocked || !HAS_STAND_DESCRIPTIONS) return;
+        const text = presentationTextFor().trim();
+        if (!text) { notify('Type a description of the clays first.', 'error'); return; }
+        const st = HAS_PRESENTATION_MAP ? courseStandView() : state.stands[state.activeIdx];
+        const labels = normalizeClayMeta(st.clayMeta, presentationCountForStand(st)).map((_, i) => clayMetaLabel(st, i));
+        const btn = document.getElementById('presentation-text-btn');
+        const btnHtml = btn ? btn.innerHTML : '';
+        if (btn) { btn.disabled = true; btn.textContent = 'Reading…'; }
+        let reading = null, via = 'ai', why = '';
+        try {
+            const r = await fetch('/api/clays/interpret', {
+                method: 'POST', credentials: 'same-origin',
+                headers: { 'Content-Type': 'application/json', 'X-ClayScorer': '1' },
+                body: JSON.stringify({ discipline: D.id, text, labels })
+            });
+            const body = await r.json().catch(() => ({}));
+            if (r.ok && Array.isArray(body.clays)) reading = body;
+            else if (r.status === 401) why = 'Sign in to have Claude read it.';
+            else if (r.status === 429 || r.status === 400 || r.status === 422) { why = body.error || 'The description couldn’t be read.'; }
+            else why = r.status === 503 ? 'Claude reading isn’t set up on this server.' : (body.error || '');
+        } catch (e) { why = 'Offline.'; }
+        if (btn) { btn.disabled = false; btn.innerHTML = btnHtml; if (window.lucide) lucide.createIcons(); }
+        if (!reading) { reading = localReadClayText(text, labels); via = 'local'; }
+        clayTextReading = { reading, standIdx: state.activeIdx, via, why };
+        showClayTextReview();
+    };
+
+    function showClayTextReview() {
+        const { reading, via, why } = clayTextReading;
+        const st = HAS_PRESENTATION_MAP ? courseStandView() : state.stands[clayTextReading.standIdx];
+        const metas = normalizeClayMeta(st.clayMeta, presentationCountForStand(st)).map(m => JSON.parse(JSON.stringify(m)));
+        let anyAdds = false;
+        const rows = reading.clays.map((c, i) => {
+            if (!metas[i]) return '';
+            const { adds, kept } = fillClayFromReading(metas[i], c);
+            if (adds.length) anyAdds = true;
+            if (!adds.length && !kept.length) return '';
+            const desc = clayMetaDescription(metas[i]);
+            return `<div class="rounded-lg border border-slate-300 p-2 space-y-1">
+                <div class="text-sm font-bold text-slate-900"><span class="text-orange-600">${escapeHtml(clayMetaLabel(st, i))}</span></div>
+                ${adds.length ? `<div class="text-xs text-slate-800"><span class="font-semibold">Adds:</span> ${adds.map(([k, v]) => `${CLAY_TEXT_FIELD_LABEL[k]} ${escapeHtml(clayTextValueText(k, v))}`).join(' · ')}</div>` : ''}
+                ${kept.length ? `<div class="text-xs text-slate-600"><span class="font-semibold">Already set, kept:</span> ${kept.map(([k, cur, v]) => `${CLAY_TEXT_FIELD_LABEL[k]} ${escapeHtml(clayTextValueText(k, cur))} (text says ${escapeHtml(clayTextValueText(k, v))})`).join(' · ')}</div>` : ''}
+                ${adds.length && desc ? `<div class="text-xs text-slate-700 italic">${escapeHtml(desc)}</div>` : ''}
+            </div>`;
+        }).join('');
+        const source = via === 'ai' ? 'Read by Claude.' : `Read with simple word matching on this device.${why ? ` ${escapeHtml(why)}` : ''}`;
+        const el = document.createElement('div');
+        el.id = 'clay-text-review';
+        el.className = 'fixed inset-0 z-[70] flex items-center justify-center p-2 bg-slate-900/60';
+        el.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Fill in clays" class="w-[min(34rem,calc(100vw-1rem))] max-h-[85vh] overflow-y-auto rounded-xl border-4 border-orange-500 bg-white shadow-2xl">
+            <div class="sticky top-0 flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-300">
+                <span class="${SECTION_HEAD}">Fill in clays</span>
+            </div>
+            <div class="p-3 space-y-2">
+                <p class="text-xs text-slate-600">${source} Only empty fields are filled; anything you've already set stays as it is.</p>
+                ${rows || '<p class="text-sm text-slate-800">Nothing in the description matched the clay fields.</p>'}
+                ${reading.unmatched?.length ? `<div class="text-xs text-slate-600"><span class="font-semibold">Not used:</span> ${reading.unmatched.map(u => `“${escapeHtml(u)}”`).join(', ')}</div>` : ''}
+            </div>
+            <div class="sticky bottom-0 flex justify-end gap-2 px-3 py-2 bg-slate-100 border-t border-slate-300">
+                <button type="button" onclick="closeClayTextReview()" class="${BTN_SMALL} bg-white text-slate-700 border-slate-300">Cancel</button>
+                ${anyAdds ? `<button type="button" onclick="applyClayTextReading()" class="${BTN_SMALL} bg-orange-500 text-white border-orange-500">Apply</button>` : ''}
+            </div>
+        </div>`;
+        el.addEventListener('click', (e) => { if (e.target === el) closeClayTextReview(); });
+        document.getElementById('clay-text-review')?.remove();
+        document.body.appendChild(el);
+    }
+    window.closeClayTextReview = () => { document.getElementById('clay-text-review')?.remove(); clayTextReading = null; };
+    window.applyClayTextReading = () => {
+        if (!clayTextReading || state.isLocked) { closeClayTextReview(); return; }
+        const { reading, standIdx } = clayTextReading;
+        if (HAS_PRESENTATION_MAP) adoptCourseView();
+        const st = HAS_PRESENTATION_MAP ? state.stands[0] : state.stands[standIdx];
+        if (st) {
+            st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
+            reading.clays.forEach((c, i) => { if (st.clayMeta[i]) fillClayFromReading(st.clayMeta[i], c); });
+            shareCoursePresentations();
+        }
+        closeClayTextReview();
+        render(); save();
+    };
+
     window.updateShotPresentation = (shId, stId, shotIdx, value) => {
         if (state.isLocked || !HAS_PRESENTATION_MAP) return;
         const st = state.stands.find(s => s.id === stId);
@@ -1654,6 +1873,14 @@
         if (HAS_STAND_DESCRIPTIONS && state.stands.some(s => (s.description || '').trim())) {
             csv += `Descriptions,${state.stands.map(s => q(s.description || '')).join(',')}\n`;
         }
+        // Clay presentation text (new lines written as \n so the CSV stays one line per row).
+        const csvText = (t) => q(String(t || '').replace(/\\/g, '\\\\').replace(/\r?\n/g, '\\n'));
+        if (HAS_STAND_DESCRIPTIONS && HAS_PRESENTATION_MAP && (state.coursePresentationText || '').trim()) {
+            csv += `Course Presentation Text,${csvText(state.coursePresentationText)}\n`;
+        }
+        if (HAS_STAND_DESCRIPTIONS && !HAS_PRESENTATION_MAP && state.stands.some(s => (s.presentationText || '').trim())) {
+            csv += `Presentation Text,${state.stands.map(s => csvText(s.presentationText)).join(',')}\n`;
+        }
         if (HAS_STAND_DESCRIPTIONS && state.stands.some(s => (s.clayMeta || []).some(meta => !isClayMetaEmpty(meta)))) {
             csv += `Clay Metadata,${state.stands.map(s => q(JSON.stringify(normalizeClayMeta(s.clayMeta, presentationCountForStand(s))))).join(',')}\n`;
         }
@@ -1703,6 +1930,8 @@
         let stands = null;              // [{ targets, extraClay, description? }]
         let descriptions = null;        // parallel array of strings, applied to stands below
         let clayMetadata = null;        // parallel array of per-stand clay metadata JSON strings
+        let presentationTexts = null;   // parallel array of per-stand presentation text (ESP)
+        const csvUnText = (t) => String(t || '').replace(/\\(\\|n)/g, (m, c) => (c === 'n' ? '\n' : '\\'));
         const shooters = [];            // [{ name, cpsa, class }]
         const totals = {};              // shooterName -> [perStandHits]
         const details = {};             // shooterName -> { standId -> shotString }
@@ -1732,11 +1961,16 @@
             else if (key === 'Clay Metadata') {
                 clayMetadata = rest;
             }
+            else if (key === 'Presentation Text') presentationTexts = rest.map(csvUnText);
+            else if (key === 'Course Presentation Text') meta.coursePresentationText = csvUnText(rest[0]);
             i++;
         }
         // Merge descriptions into stands (positional match)
         if (stands && descriptions) {
             stands = stands.map((s, idx) => ({ ...s, description: descriptions[idx] || '' }));
+        }
+        if (stands && presentationTexts) {
+            stands = stands.map((s, idx) => ((presentationTexts[idx] || '').trim() ? { ...s, presentationText: presentationTexts[idx] } : s));
         }
         if (stands && clayMetadata) {
             stands = stands.map((s, idx) => {
@@ -1845,6 +2079,7 @@
         importedState.ground = parsed.meta.ground || '';
         importedState.event = parsed.meta.event || '';
         if (parsed.meta.weather && Array.isArray(parsed.meta.weather.entries) && parsed.meta.weather.entries.length) importedState.weather = parsed.meta.weather;
+        if (HAS_STAND_DESCRIPTIONS && HAS_PRESENTATION_MAP && (parsed.meta.coursePresentationText || '').trim()) importedState.coursePresentationText = parsed.meta.coursePresentationText;
         // Rebuild stands using imported target/extraClay/description + labels from D.fixedStands if it exists
         importedState.stands = parsed.stands.map((s, idx) => {
             const fixed = D.fixedStands?.[idx];
@@ -1853,6 +2088,7 @@
                 targets: fixed?.targets ?? s.targets,
                 extraClay: fixed ? !!fixed.extraClay : !!s.extraClay,
                 ...(!fixed && s.simPairs ? { simPairs: true } : {}),
+                ...(!fixed && HAS_STAND_DESCRIPTIONS && s.presentationText ? { presentationText: s.presentationText } : {}),
                 description: HAS_STAND_DESCRIPTIONS ? (s.description || '') : '',
                 ...(s.presentationCount ? { presentationCount: s.presentationCount } : {}),
                 clayMeta: normalizeClayMeta(s.clayMeta, presentationCountForStand({ ...(fixed || s), ...(s.presentationCount ? { presentationCount: s.presentationCount } : {}), extraClay: fixed ? !!fixed.extraClay : !!s.extraClay })),
@@ -2188,12 +2424,12 @@
         if (!HAS_STAND_DESCRIPTIONS) return '';
         // STR/CSP: one course-wide list, then each stand's menu.
         const blocks = HAS_PRESENTATION_MAP
-            ? [{ title: 'Course', lines: standPresentationLines(courseStandView()) },
+            ? [{ title: 'Course', text: (state.coursePresentationText || '').trim(), lines: standPresentationLines(courseStandView()) },
                { title: `${PHYSICAL_STAND_LABEL} menus`, lines: state.stands.filter(x => standMenuText(x)).map(x => `${PHYSICAL_STAND_LABEL} ${x.id}: ${standMenuText(x)}`) }]
-                .filter(b => b.lines.length)
+                .filter(b => b.lines.length || b.text)
             : state.stands
-                .map(st => ({ title: `${ROUND_LABEL} ${st.id}${st.extraClay ? ' (+1)' : ''}${st.simPairs ? ' · sim pairs' : ''}`, lines: standPresentationLines(st) }))
-                .filter(b => b.lines.length);
+                .map(st => ({ title: `${ROUND_LABEL} ${st.id}${st.extraClay ? ' (+1)' : ''}${st.simPairs ? ' · sim pairs' : ''}`, text: (st.presentationText || '').trim(), lines: standPresentationLines(st) }))
+                .filter(b => b.lines.length || b.text);
         if (!blocks.length) return '';
         const ground = escapeHtml(state.ground || 'N/A');
         const date = escapeHtml(yyyymmdd(state.date) || 'N/A');
@@ -2213,11 +2449,12 @@
                 </div>
                 ${event ? `<div class="print-event"><strong>EVENT:</strong> ${event}</div>` : ''}`;
         const size = isShare ? '12pt' : '8.5pt';
-        const list = blocks.map(({ title: blockTitle, lines }) => `<div style="margin-bottom:${isShare ? '14px' : '5pt'}; page-break-inside:avoid; break-inside:avoid;">
+        const list = blocks.map(({ title: blockTitle, text, lines }) => `<div style="margin-bottom:${isShare ? '14px' : '5pt'}; page-break-inside:avoid; break-inside:avoid;">
                 <div style="font-weight:bold; font-size:${isShare ? '13pt' : '9.5pt'};">${escapeHtml(blockTitle)}</div>
-                <ul style="margin:${isShare ? '3px' : '1pt'} 0 0; padding-left:${isShare ? '28px' : '14pt'}; list-style:disc;">
+                ${text ? `<div style="margin:${isShare ? '3px' : '1pt'} 0 0; font-style:italic; white-space:pre-wrap;">${escapeHtml(text)}</div>` : ''}
+                ${lines.length ? `<ul style="margin:${isShare ? '3px' : '1pt'} 0 0; padding-left:${isShare ? '28px' : '14pt'}; list-style:disc;">
                     ${lines.map(l => `<li style="margin:${isShare ? '2px' : '0.5pt'} 0;">${escapeHtml(l)}</li>`).join('')}
-                </ul>
+                </ul>` : ''}
             </div>`).join('');
         return `<div style="${isShare ? '' : 'break-before:page; page-break-before:always;'}">
             ${header}
@@ -2579,6 +2816,7 @@
                         <span class="flex items-center gap-1.5 min-w-0"><i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 transition-transform group-open:rotate-90"></i> Clay presentation <span class="font-normal text-slate-200 group-open:hidden">(tap to show)</span><span class="font-normal text-slate-200 hidden group-open:inline">— tap a clay to describe it</span></span>
                         <span id="clay-meta-count" class="flex-shrink-0 font-normal text-slate-200"></span>
                     </summary>
+                    ${presentationTextBoxHtml(true)}
                     <div id="clay-meta-controls" class="px-3 pb-2 grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
                 </details>`
             : '';
@@ -2724,6 +2962,7 @@
                             <div class="${SECTION_HEAD}">1. Presentations</div>
                             ${D.id === 'compak' ? `<button onclick="addPresentationOption()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900 flex-shrink-0">+ Presentation</button>` : ''}
                         </div>
+                        ${presentationTextBoxHtml(false)}
                         <div id="fixed-presentation-controls" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
                     </div>
                     <div>
@@ -3329,6 +3568,13 @@
         document.getElementById('active-stand-targets').innerText = `${total} target${total !== 1 ? 's' : ''}${st.extraClay ? ' incl. +1' : ''}${optionAvailableHere ? ` + ${OPTION.label || 'OPT'}` : ''}`;
         const clayMetaEl = document.getElementById('clay-meta-controls');
         if (clayMetaEl) clayMetaEl.innerHTML = renderClayMetaControls(st);
+        const presTextEl = document.getElementById('presentation-text');
+        if (presTextEl) {
+            if (document.activeElement !== presTextEl) presTextEl.value = presentationTextFor();
+            presTextEl.disabled = !!state.isLocked;
+            const btn = document.getElementById('presentation-text-btn');
+            if (btn) btn.disabled = !!state.isLocked;
+        }
         updateClayMetaCount(st);
         const fixedPresentationEl = document.getElementById('fixed-presentation-controls');
         if (fixedPresentationEl) {

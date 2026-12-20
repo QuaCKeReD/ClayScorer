@@ -18,6 +18,7 @@ import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 import { readScorecards, scorecardReaderAvailable, ScorecardError } from './scorecards.js';
 import { writePresentation, presentationWriterAvailable, PresentationError } from './presentation.js';
+import { interpretClayText, clayTextAvailable, ClayTextError } from './clays.js';
 import { createGrounds } from './grounds.js';
 
 const scrypt = promisify(scryptCb);
@@ -35,6 +36,7 @@ const MAX_BODY = 2 * 1024 * 1024;
 const MAX_SCORECARD_BODY = 40 * 1024 * 1024;      // up to 12 downscaled photos
 const SCORECARD_READS_PER_HOUR = Number(process.env.SCORECARD_READS_PER_HOUR || 30);
 const PRESENTATION_WRITES_PER_HOUR = Number(process.env.PRESENTATION_WRITES_PER_HOUR || 30);
+const CLAY_TEXT_READS_PER_HOUR = Number(process.env.CLAY_TEXT_READS_PER_HOUR || 60);
 const DISCIPLINES = new Set(['sporting', 'sportrap', 'compak', 'skeet']);
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/i;
 const MIN_PASSWORD = 8;
@@ -225,6 +227,8 @@ function validateDiscipline(d) {
 const scorecardReads = new Map();
 // Same for the Presentation deck's "Write with AI".
 const presentationWrites = new Map();
+// Same for reading clay presentation text ("Fill in clays").
+const clayTextReads = new Map();
 
 async function handleApi(req, res, url) {
     const { pathname } = url;
@@ -325,6 +329,28 @@ async function handleApi(req, res, url) {
             return sendJson(res, 200, await writePresentation({ facts, tone }));
         } catch (err) {
             if (err instanceof PresentationError) throw new HttpError(err.status, err.message);
+            throw err;
+        }
+    }
+
+    // --- Clay presentation text → clay fields (signed-in users only) ---
+    if (pathname === '/api/clays/status' && method === 'GET') {
+        return sendJson(res, 200, { available: clayTextAvailable(), signedIn: !!currentUser(req) });
+    }
+    if (pathname === '/api/clays/interpret' && method === 'POST') {
+        const user = requireUser(req);
+        if (!clayTextAvailable()) throw new HttpError(503, 'Reading descriptions isn’t set up on this server (no ANTHROPIC_API_KEY).');
+        const now = Date.now();
+        const recent = (clayTextReads.get(user.id) || []).filter(t => now - t < 3600_000);
+        if (recent.length >= CLAY_TEXT_READS_PER_HOUR) throw new HttpError(429, 'Too many descriptions read this hour. Try again later.');
+        const { discipline, text, labels } = await readJson(req);
+        validateDiscipline(discipline);
+        recent.push(now);
+        clayTextReads.set(user.id, recent);
+        try {
+            return sendJson(res, 200, await interpretClayText({ discipline, text, labels }));
+        } catch (err) {
+            if (err instanceof ClayTextError) throw new HttpError(err.status, err.message);
             throw err;
         }
     }
