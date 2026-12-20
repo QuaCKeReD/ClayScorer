@@ -67,7 +67,7 @@ Open **Round setup** at the top of the page.
 - **Shooting ground**, **Date** and **Event name.** Fill in a ground or an event name to keep the round in History. Rounds with neither are not saved to History.
 - **Ground lookup.** As you type, the ground field suggests names from a list of about 340 UK clay grounds (from the clayshooting.co.uk directory). Tap the **🔍 search** button at the right of the field to check the name against the list: it changes the ground to the list's exact spelling (for example *eaton hall* becomes *Eaton Hall Shooting Ground*). If the name isn't in the list, a note under the field says so and the name is left as typed. The note shows when the list was last updated and has a **Refresh list** button: tap it if the ground is new, and the app fetches the latest list from the directory and checks the name again. The list is kept on your device and updated automatically once a week, so it also works offline.
 - **Registered competition.** Tick this for a CPSA registered shoot. The presentation cover adds a line with the clay count and discipline, for example *100 Registered Sporting*.
-- **Number of stands** (English Sporting only), from 1 to 40. Sportrap, Compak and Skeet show their fixed format instead.
+- **Number of stands** and **Pairs per stand** (English Sporting only). Stands go from 1 to 40. Pairs per stand (2–6) sets every stand to that many pairs, including stands added later. You can still change any one stand under **Pairs on this stand**. If a stand already has scores on pairs that would be removed, you're asked to confirm first. Sportrap, Compak and Skeet show their fixed format instead.
 - **Squad:** tap **+ Add shooter**, up to 10 shooters. Each has a **Name**, an optional **CPSA no.** and a **Class** (AAA, AA, A, B, C, U). Tap the red **×** to remove a shooter. If they have scores, you're asked to confirm first. A round always keeps at least one shooter.
 - **Gun** and **Cartridges** (optional, under each shooter): shown on the [Presentation](#presentation) squad slide. There's no length limit on Cartridges, so you can describe a different load for each barrel. Leave them blank if you don't want them on the slides.
 - **+ New round** starts a fresh round. The current one stays in History.
@@ -127,7 +127,7 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 ### English Sporting (ESP)
 
-On each stand, under **Pairs on this stand**, choose 2–6 pairs. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
+On each stand, under **Pairs on this stand**, choose 2–6 pairs (it starts at the round's **Pairs per stand**). Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
 
 ### Sportrap (STR) and Compak (CSP)
 

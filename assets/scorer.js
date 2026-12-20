@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-13 (milestones first pairs left)';
+    const SCORER_BUILD = 'scorer 2026-12-20 (pairs per stand default)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -938,13 +938,36 @@
         render(); save();
     };
 
+    // Round setup › Pairs per stand (ESP): the round's default stand size, stored as targets in
+    // state.defaultTargets only once chosen. Older rounds show their most common stand size.
+    function defaultPairsTargets() {
+        const opts = D.targetOptions || [4, 6, 8, 10];
+        if (opts.includes(state.defaultTargets)) return state.defaultTargets;
+        const counts = {};
+        state.stands.forEach(st => { counts[st.targets] = (counts[st.targets] || 0) + 1; });
+        const common = Object.keys(counts).map(Number).filter(t => opts.includes(t)).sort((a, b) => counts[b] - counts[a] || a - b)[0];
+        return common || D.defaults.targetsPerStand;
+    }
+
+    // Sets every stand to the chosen pairs (each stand can still be changed on its own afterwards).
+    window.setDefaultPairs = (v) => {
+        if (state.isLocked || !D.editable.targetsPerStand) return;
+        const targets = parseInt(v, 10);
+        const lost = state.stands.some(st => targets < st.targets && state.shooters.some(sh =>
+            (state.hits[sh.id]?.[st.id] || []).some((h, i) => i >= targets && i < st.targets && h !== null && h !== undefined)));
+        if (lost && !confirm(`Some stands have scores beyond ${targets / 2} pairs. Set every stand to ${targets / 2} pairs and remove those scores?`)) { render(); return; }
+        state.defaultTargets = targets;
+        state.stands.forEach(st => setStandTargets(st, targets));
+        history = null; render(); save();
+    };
+
     window.updateStandCount = (c) => {
         if (!D.editable.standCount) return;
         const count = parseInt(c);
         const current = state.stands.length;
         if (count > current) {
             for (let i = current + 1; i <= count; i++) {
-                state.stands.push({ id: i, targets: D.defaults.targetsPerStand, extraClay: false, description: '', clayMeta: normalizeClayMeta([], 2) });
+                state.stands.push({ id: i, targets: defaultPairsTargets(), extraClay: false, description: '', clayMeta: normalizeClayMeta([], 2) });
             }
         } else if (count < current) {
             state.stands = state.stands.slice(0, count);
@@ -1241,12 +1264,25 @@
         history = null; render(); save();
     };
 
+    // Resizes a stand's pairs, keeping each shooter's scores on the pairs that remain and the
+    // +1 extra clay's score (always the last mark) on the extra clay.
+    function setStandTargets(st, targets) {
+        if (st.targets === targets) return;
+        state.shooters.forEach(sh => {
+            const arr = state.hits[sh.id]?.[st.id];
+            if (!arr) return;
+            const extra = st.extraClay ? (arr[st.targets] ?? null) : undefined;
+            const next = Array.from({ length: targets }, (_, i) => i < st.targets ? (arr[i] ?? null) : null);
+            if (st.extraClay) next.push(extra);
+            state.hits[sh.id][st.id] = next;
+        });
+        st.targets = targets;
+        st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
+    }
+
     window.setBirds = (c) => {
         if (state.isLocked || !D.editable.targetsPerStand) return;
-        const st = state.stands[state.activeIdx];
-        st.targets = c;
-        st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
-        state.shooters.forEach(sh => { if (state.hits[sh.id]?.[st.id]) ensureHitsArray(sh.id, st); });
+        setStandTargets(state.stands[state.activeIdx], c);
         render(); save();
     };
 
@@ -2526,7 +2562,13 @@
                  <select id="field-stand-count" onchange="updateStandCount(this.value)" class="${FIELD}">
                    ${Array.from({ length: MAX_STANDS }, (_, i) => `<option value="${i + 1}">${i + 1} ${ROUND_LABEL}${i > 0 ? 's' : ''}</option>`).join('')}
                  </select>
-               </div>`
+               </div>${D.editable.targetsPerStand ? `
+               <div class="space-y-1 min-w-0">
+                 <label for="field-default-pairs" class="${LABEL}">Pairs per ${ROUND_LABEL.toLowerCase()}</label>
+                 <select id="field-default-pairs" onchange="setDefaultPairs(this.value)" class="${FIELD}">
+                   ${(D.targetOptions || [4, 6, 8, 10]).map(o => `<option value="${o}">${o / 2} pairs</option>`).join('')}
+                 </select>
+               </div>` : ''}`
             : `<div class="space-y-1 min-w-0">
                  <span class="${LABEL}">Format</span>
                  <div id="field-format" class="h-11 flex items-center bg-slate-100 border border-slate-300 rounded-lg px-2 text-sm font-semibold text-slate-700"></div>
@@ -2632,7 +2674,7 @@
                             </div>
                             <div id="cpsa-ground-hint" class="hidden flex items-center justify-between gap-3 rounded-lg border border-amber-300 bg-amber-50 px-3 py-2 text-xs text-amber-900"></div>
                         </div>
-                        <div class="space-y-1 min-w-0">
+                        <div class="${D.editable.standCount && D.editable.targetsPerStand ? 'col-span-2 sm:col-span-1 ' : ''}space-y-1 min-w-0">
                             <label for="field-date" class="${LABEL}">Date</label>
                             <input type="date" id="field-date" class="${FIELD}" onchange="commitField('date', this.value)">
                         </div>
@@ -3138,6 +3180,8 @@
         const totalTargets = scheduledRoundTargets() + (OPTION ? 1 : 0);
         if (D.editable.standCount) {
             document.getElementById('field-stand-count').value = state.stands.length;
+            const pairsSel = document.getElementById('field-default-pairs');
+            if (pairsSel) { pairsSel.value = String(defaultPairsTargets()); pairsSel.disabled = !!state.isLocked; }
         } else {
             document.getElementById('field-format').innerText = `${state.stands.length} ${ROUND_LABEL.toLowerCase()}s · ${totalTargets} targets`;
         }
