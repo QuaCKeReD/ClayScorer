@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-21 (first pair centred, tap to pick a pair)';
+    const SCORER_BUILD = 'scorer 2026-12-21 (pair 50%, pick holds 3 s)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1220,8 +1220,10 @@
     }
 
     // Tapping H/M on a pair that isn't the current (enlarged) one only selects it: it becomes the
-    // current pair and slides to the middle, and the next tap scores it. The pick lasts until that
-    // pair is complete (or the stand changes); then the shooter who's up gets their next pair again.
+    // current pair and slides to the middle, and the next tap scores it. The pick lasts while that
+    // pair is incomplete, and 3 s after the last tap that leaves it complete (so its other clay can
+    // still be corrected); then the shooter who's up gets their next pair again. Another stand
+    // also ends it.
     // Calls without a button (docs generators) score directly.
     window.toggleHit = (shId, stId, idx, val, btn) => {
         if (state.isLocked) return;
@@ -1229,6 +1231,7 @@
         if (!stand) return;
         const stack = btn?.closest?.('.pair-stack');
         if (stack && !stack.classList.contains('pair-current')) {
+            clearTimeout(pickTimer);
             pickedGroup = { stId, shId, first: Number(stack.dataset.first) };
             pickScroll = { shId, first: pickedGroup.first };
             render();
@@ -1243,7 +1246,16 @@
             const first = Number(stack.dataset.first), last = Number(stack.dataset.last);
             let done = true;
             for (let i = first; i <= last; i++) if (arr[i] === null || arr[i] === undefined) done = false;
-            if (done) pickedGroup = null;
+            clearTimeout(pickTimer);
+            if (done) {
+                const pick = pickedGroup;
+                pickTimer = setTimeout(() => {
+                    if (pickedGroup !== pick) return;
+                    pickedGroup = null;
+                    centreCurrentNext = true;
+                    render();
+                }, 3000);
+            }
         }
         reconcileOptionHit(shId);
         if (arr[idx] !== null && navigator.vibrate) {
@@ -3288,6 +3300,8 @@
     // until it's complete; pickScroll centres it in its strip on the next render. UI only.
     let pickedGroup = null;
     let pickScroll = null;
+    let pickTimer = null;
+    let centreCurrentNext = false;   // after a pick ends: slide each row's current pair to the middle
     const lastStripStart = {};   // shooter id → the room before the first group at the last render
     let centreShooterNext = false;
 
@@ -3361,6 +3375,8 @@
         lastTap = null;
         const pick = pickScroll;
         pickScroll = null;
+        const centreCurrent = centreCurrentNext;
+        centreCurrentNext = false;
         lastStripStandId = st.id;
         sArea.querySelectorAll('[data-score-strip]').forEach(strip => {
             const shId = Number(strip.dataset.scoreStrip);
@@ -3391,6 +3407,10 @@
                 left = stripLeftToCentre(strip, strip.querySelector('.pair-current') || next || lastGroup);
             }
             strip.scrollLeft = left;
+            if (centreCurrent && current) {
+                const target = stripLeftToCentre(strip, current);
+                if (Math.abs(target - strip.scrollLeft) > 1) strip.scrollTo({ left: target, behavior: 'smooth' });
+            }
             if (pick && pick.shId === shId) {
                 const picked = groups.find(g => Number(g.dataset.first) === pick.first);
                 const target = picked ? stripLeftToCentre(strip, picked) : left;

@@ -75,6 +75,7 @@ const SQUAD = [
   // 3b. "Last pair" alert: stand 2 with the first-up shooter on their final pair
   await p.evaluate(() => nav(1));
   await scoreStand(2, ['', 'HHMH']);   // order rotates: S. Patel is first up on stand 2
+  await p.waitForTimeout(1200);         // let the app's own smooth scroll to the shooter finish first
   await scrollTo('#scoring-area', 150);
   await el('#scoring-area > div', 'last-pair');
   await p.evaluate(() => nav(-1));
