@@ -105,12 +105,13 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 **Moving between stands.** The numbered buttons under the header take you to a stand: **R1–R5** for rounds on Sportrap and Compak, stations on Skeet. You can also use **Prev** and **Next** at the bottom. A small dot on a stand button shows its progress: amber while it's partly shot, green once the whole squad has finished it. A finished stand's button also turns light green.
 
-**Following the pairs on a phone.** When a stand has three or more pairs, each shooter's row scrolls sideways by itself: after the first two pairs, the next pair to shoot moves to the middle of the row, right up to the last pair (or +1 single).
+**Following the pairs on a phone.** When a stand has three or more pairs, each shooter's row scrolls sideways by itself: the next pair to shoot sits in the middle of the row, from the first pair right up to the last pair (or +1 single).
 
 **Recording a target.** Each shooter has a row of boxes, grouped as they are thrown: *Pair 1, Pair 2…* on Sporting, *Single / On report / Sim pair* on Sportrap and Compak.
 
 - Tap **H** for a hit or **M** for a miss. The chosen button turns solid green or red.
 - Tap the same button again to clear it back to "not shot".
+- **H** and **M** only score the current pair, the one shown 30% larger. Tapping a button on any other pair (an earlier pair to correct it, or another shooter's) first selects that pair: it grows and moves to the middle of its row, and the next tap scores it. Once that pair has both scores, the shooter who's up gets their next pair again. A stray tap on a neighbouring pair can't score the wrong target.
 - **Undo** (top right of the stand) reverses the last tap. It goes back one step only.
 
 **Who's shooting.** An orange **Shooting** tag and outline mark the first shooter who hasn't finished the stand. Their row is magnified slightly, and the pair they shoot next is shown 30% larger. When a score finishes one shooter, or you move to another stand, the page scrolls so the next shooter's row sits in the middle of the screen. If you scroll away and leave the phone for 10 seconds, it brings the shooter and their next pair back to the middle (it waits while you're typing in a field or a window is open). On English Sporting the shooting order rotates each stand; the **First up** tag shows who leads, and they're listed first.

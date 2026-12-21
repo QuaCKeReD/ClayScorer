@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-20 (clay presentation text)';
+    const SCORER_BUILD = 'scorer 2026-12-21 (first pair centred, tap to pick a pair)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1219,15 +1219,32 @@
         return state.hits[shId][stand.id];
     }
 
-    window.toggleHit = (shId, stId, idx, val) => {
+    // Tapping H/M on a pair that isn't the current (enlarged) one only selects it: it becomes the
+    // current pair and slides to the middle, and the next tap scores it. The pick lasts until that
+    // pair is complete (or the stand changes); then the shooter who's up gets their next pair again.
+    // Calls without a button (docs generators) score directly.
+    window.toggleHit = (shId, stId, idx, val, btn) => {
         if (state.isLocked) return;
         const stand = state.stands.find(s => s.id === stId);
         if (!stand) return;
+        const stack = btn?.closest?.('.pair-stack');
+        if (stack && !stack.classList.contains('pair-current')) {
+            pickedGroup = { stId, shId, first: Number(stack.dataset.first) };
+            pickScroll = { shId, first: pickedGroup.first };
+            render();
+            return;
+        }
         history = { hits: JSON.parse(JSON.stringify(state.hits)), optionHits: JSON.parse(JSON.stringify(state.optionHits || {})) };
         const arr = ensureHitsArray(shId, stand);
         const curr = arr[idx];
         arr[idx] = (curr === val) ? null : val;
         lastTap = { shId, stId, idx };
+        if (stack && pickedGroup && pickedGroup.stId === stId && pickedGroup.shId === shId) {
+            const first = Number(stack.dataset.first), last = Number(stack.dataset.last);
+            let done = true;
+            for (let i = first; i <= last; i++) if (arr[i] === null || arr[i] === undefined) done = false;
+            if (done) pickedGroup = null;
+        }
         reconcileOptionHit(shId);
         if (arr[idx] !== null && navigator.vibrate) {
             val ? navigator.vibrate(50) : navigator.vibrate([40, 40, 40]);
@@ -3267,6 +3284,10 @@
     // or a stand change, their row scrolls to the middle of the screen.
     let lastShootingKey = null;
     let lastCurrentPairKey = null;
+    // A pair the user tapped to select ({ stId, shId, first }), current instead of the automatic one
+    // until it's complete; pickScroll centres it in its strip on the next render. UI only.
+    let pickedGroup = null;
+    let pickScroll = null;
     let centreShooterNext = false;
 
     function updateStripFade(strip) {
@@ -3275,9 +3296,8 @@
         strip.classList.toggle('fade-right', max > 2 && strip.scrollLeft < max - 2);
     }
 
-    // Scroll that puts `el` in the middle of `strip`. The first two pairs can't be centred (that
-    // would scroll before the start), so they stay at the left; the end spacer (strip-centre,
-    // --strip-end) lets the last group reach the middle too.
+    // Scroll that puts `el` in the middle of `strip`. The spacers before the first group and after
+    // the last (strip-centre, --strip-start / --strip-end) let every group reach the middle.
     function stripLeftToCentre(strip, el) {
         const max = strip.scrollWidth - strip.clientWidth;
         return Math.max(0, Math.min(max, Math.round(el.offsetLeft + el.offsetWidth / 2 - strip.clientWidth / 2)));
@@ -3337,14 +3357,18 @@
         const sameStand = lastStripStandId === st.id;
         const tap = lastTap;
         lastTap = null;
+        const pick = pickScroll;
+        pickScroll = null;
         lastStripStandId = st.id;
         sArea.querySelectorAll('[data-score-strip]').forEach(strip => {
             const shId = Number(strip.dataset.scoreStrip);
             const groups = Array.from(strip.children);
             // Rows of one or two groups just stretch; from three groups on (even three pairs that
-            // exactly fill the row) the next group scrolls to the middle.
+            // exactly fill the row) the next group scrolls to the middle, the first one included.
             if (groups.length < 3) { updateStripFade(strip); return; }
+            const firstGroup = groups[0];
             const lastGroup = groups[groups.length - 1];
+            strip.style.setProperty('--strip-start', `${Math.max(0, (strip.clientWidth - firstGroup.offsetWidth) / 2 - 4)}px`);
             strip.style.setProperty('--strip-end', `${Math.max(0, (strip.clientWidth - lastGroup.offsetWidth) / 2 - 4)}px`);
             strip.classList.add('strip-centre');
             let left;
@@ -3353,12 +3377,21 @@
             } else {
                 // New stand (or first render): open on this shooter's first unfinished group.
                 const next = groups.find(g => !g.hasAttribute('data-done'));
-                left = stripLeftToCentre(strip, next || lastGroup);
+                left = stripLeftToCentre(strip, strip.querySelector('.pair-current') || next || lastGroup);
             }
             strip.scrollLeft = left;
+            if (pick && pick.shId === shId) {
+                const picked = groups.find(g => Number(g.dataset.first) === pick.first);
+                const target = picked ? stripLeftToCentre(strip, picked) : left;
+                if (Math.abs(target - strip.scrollLeft) > 1) strip.scrollTo({ left: target, behavior: 'smooth' });
+            }
             if (tap && tap.shId === shId && tap.stId === st.id) {
                 const tapped = groups.find(g => Number(g.dataset.first) <= tap.idx && tap.idx <= Number(g.dataset.last));
-                const next = tapped?.hasAttribute('data-done') ? tapped.nextElementSibling : null;
+                // Once the tapped group is complete, slide on to this shooter's current pair, else
+                // their next unfinished group (after a correction to an earlier pair).
+                const next = tapped?.hasAttribute('data-done')
+                    ? (strip.querySelector('.pair-current') || groups.find(g => !g.hasAttribute('data-done')) || null)
+                    : null;
                 if (next) {
                     const target = stripLeftToCentre(strip, next);
                     if (Math.abs(target - strip.scrollLeft) > 1) strip.scrollTo({ left: target, behavior: 'smooth' });
@@ -3612,6 +3645,10 @@
         const shooterChanged = shootingKey !== lastShootingKey;
         lastShootingKey = shootingKey;
         let shootingRow = null;
+        // A pair the user picked on this stand replaces the automatic current pair.
+        if (pickedGroup && (pickedGroup.stId !== st.id || !state.shooters.some(x => x.id === pickedGroup.shId))) pickedGroup = null;
+        const pick = pickedGroup;
+        let renderedPairKey = null;
 
         for (let i = 0; i < n; i++) {
             const s = visibleShooters[i];
@@ -3644,10 +3681,11 @@
             const groupsLeft = groups.filter(g => g.some(unshot));
             if (optionOnThisStand && (optionHit === null || optionHit === undefined)) groupsLeft.push([null]);
             const lastGroupLeft = isShooting && groupsLeft.length === 1;
-            const currentGroup = isShooting && Array.isArray(groupsLeft[0]) && groupsLeft[0][0] !== null ? groupsLeft[0] : null;
+            const autoGroup = isShooting && Array.isArray(groupsLeft[0]) && groupsLeft[0][0] !== null ? groupsLeft[0] : null;
+            const currentGroup = pick ? (pick.shId === s.id ? (groups.find(g => g[0] === pick.first) || null) : null) : autoGroup;
             const currentPairKey = currentGroup ? `${st.id}:${s.id}:${currentGroup[0]}` : null;
-            const pairChanged = isShooting && currentPairKey !== lastCurrentPairKey;
-            if (isShooting) lastCurrentPairKey = currentPairKey;
+            const pairChanged = !!currentGroup && currentPairKey !== lastCurrentPairKey;
+            if (currentGroup) renderedPairKey = currentPairKey;
             const shootingTag = !isShooting ? ''
                 : lastGroupLeft
                     ? `<span class="bg-red-600 text-white text-[11px] px-1.5 py-0.5 rounded-full font-black leading-none ring-2 ring-red-200">${groupsLeft[0].length === 2 ? 'Last pair' : 'Last target'}</span>`
@@ -3661,7 +3699,7 @@
                     : (isExtra ? '+1 single' : (st.labels ? '' : `${st.simPairs ? 'Sim pair' : 'Pair'} ${pairNo}`));
                 const scoreBtn = (idx, val) => {
                     const selected = hits[idx] === val;
-                    return `<button onclick="toggleHit(${s.id},${st.id},${idx},${val})" aria-pressed="${selected}" aria-label="${escapeHtml(s.name)}, target ${idx + 1}, ${val ? 'hit' : 'miss'}" class="${scoreBtnClass(selected, val)}">${val ? 'H' : 'M'}</button>`;
+                    return `<button onclick="toggleHit(${s.id},${st.id},${idx},${val},this)" aria-pressed="${selected}" aria-label="${escapeHtml(s.name)}, target ${idx + 1}, ${val ? 'hit' : 'miss'}" class="${scoreBtnClass(selected, val)}">${val ? 'H' : 'M'}</button>`;
                 };
                 const presentationBadges = shotIdxs.map(idx => {
                     const value = standPresentationMap[idx];
@@ -3696,9 +3734,10 @@
                 </div>
                 <div class="text-xl font-black italic text-slate-900 flex-shrink-0">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span></div>
             </div>
-            <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-groups score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : 'class="score-groups flex flex-wrap gap-1 w-full"'}>${gridHtml}${optionHtml}</div>`;
+            <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-groups${currentGroup ? ' has-current' : ''} score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : `class="score-groups${currentGroup ? ' has-current' : ''} flex flex-wrap gap-1 w-full"`}>${gridHtml}${optionHtml}</div>`;
             sArea.appendChild(row);
         }
+        lastCurrentPairKey = renderedPairKey;
         const tapNow = lastTap;
         if (SCROLL_SCORE_ROWS) positionScoreStrips(sArea, st, prevStripScroll);
         lastTap = null;
