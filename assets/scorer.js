@@ -3288,6 +3288,7 @@
     // until it's complete; pickScroll centres it in its strip on the next render. UI only.
     let pickedGroup = null;
     let pickScroll = null;
+    const lastStripStart = {};   // shooter id → the room before the first group at the last render
     let centreShooterNext = false;
 
     function updateStripFade(strip) {
@@ -3296,8 +3297,9 @@
         strip.classList.toggle('fade-right', max > 2 && strip.scrollLeft < max - 2);
     }
 
-    // Scroll that puts `el` in the middle of `strip`. The spacers before the first group and after
-    // the last (strip-centre, --strip-start / --strip-end) let every group reach the middle.
+    // Scroll that puts `el` in the middle of `strip`. The spacers before the first group (only in
+    // the row with the current pair) and after the last (strip-centre, --strip-start / --strip-end)
+    // let those groups reach the middle too.
     function stripLeftToCentre(strip, el) {
         const max = strip.scrollWidth - strip.clientWidth;
         return Math.max(0, Math.min(max, Math.round(el.offsetLeft + el.offsetWidth / 2 - strip.clientWidth / 2)));
@@ -3368,12 +3370,21 @@
             if (groups.length < 3) { updateStripFade(strip); return; }
             const firstGroup = groups[0];
             const lastGroup = groups[groups.length - 1];
-            strip.style.setProperty('--strip-start', `${Math.max(0, (strip.clientWidth - firstGroup.offsetWidth) / 2 - 4)}px`);
+            // Only the row with the current pair gets room before its first group (so that pair can
+            // sit in the middle); other rows keep their first pair at the left edge. A remembered
+            // scroll is shifted by any change in that room so the row doesn't jump.
+            const current = strip.querySelector('.pair-current');
+            const start = current ? Math.max(0, Math.round((strip.clientWidth - firstGroup.offsetWidth) / 2 - 4)) : 0;
+            const before = lastStripStart[shId];
+            const startShift = start - (before?.start ?? 0);
+            lastStripStart[shId] = { start, width: strip.clientWidth };
+            strip.style.setProperty('--strip-start', `${start}px`);
             strip.style.setProperty('--strip-end', `${Math.max(0, (strip.clientWidth - lastGroup.offsetWidth) / 2 - 4)}px`);
             strip.classList.add('strip-centre');
             let left;
-            if (sameStand && prevStripScroll[shId] !== undefined) {
-                left = prevStripScroll[shId];
+            // A remembered scroll only counts if the row was laid out at this width last time.
+            if (sameStand && prevStripScroll[shId] !== undefined && before && before.width === strip.clientWidth) {
+                left = Math.max(0, prevStripScroll[shId] + startShift);
             } else {
                 // New stand (or first render): open on this shooter's first unfinished group.
                 const next = groups.find(g => !g.hasAttribute('data-done'));
