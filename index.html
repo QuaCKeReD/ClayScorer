@@ -32,78 +32,148 @@
         <section>
             <h2 class="text-xs font-bold uppercase tracking-wider text-slate-700 mb-2">Choose a discipline</h2>
             <div class="grid grid-cols-1 sm:grid-cols-2 gap-3">
-                <a href="sporting.html" class="discipline-tile" data-storage-key="clayscorer_esp">
-                    <div class="flex items-center gap-2"><span data-clay-icon="sporting" data-clay-icon-class="w-6 h-6" class="w-9 h-9 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span><span class="text-xs font-black text-orange-600 uppercase tracking-widest">ESP</span></div>
-                    <div class="text-lg font-black uppercase italic mt-1">English Sporting</div>
-                    <p class="text-sm text-slate-700 mt-1.5">Choose the number of stands and pairs per stand, with an optional +1 single clay on each stand.</p>
+                <div class="discipline-tile" data-storage-key="clayscorer_esp">
+                    <div class="flex items-center gap-2">
+                        <a href="sporting.html" class="tile-link flex items-center gap-3 flex-1 min-w-0">
+                            <span data-clay-icon="sporting" data-clay-icon-class="w-6 h-6" class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-black text-orange-600 uppercase tracking-widest leading-none">ESP</span>
+                                <span class="block text-lg font-black uppercase italic leading-tight mt-0.5">English Sporting</span>
+                            </span>
+                        </a>
+                        <button type="button" class="tile-info-btn" aria-expanded="false" aria-controls="info-esp" aria-label="About English Sporting" title="About English Sporting"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
+                    </div>
                     <p class="tile-resume hidden mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1"></p>
-                </a>
-                <a href="sportrap.html" class="discipline-tile" data-storage-key="clayscorer_str">
-                    <div class="flex items-center gap-2"><span data-clay-icon="sportrap" data-clay-icon-class="w-6 h-6" class="w-9 h-9 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span><span class="text-xs font-black text-orange-600 uppercase tracking-widest">STR</span></div>
-                    <div class="text-lg font-black uppercase italic mt-1">Sportrap</div>
-                    <p class="text-sm text-slate-700 mt-1.5">5 stands · 5 targets per stand · 25 total.</p>
-                    <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
-                        <li>Stands 1–5 side by side and traps A–E, both numbered left to right.</li>
-                        <li>Each stand: a single, a pair on report, then a sim pair, as listed on its menu board.</li>
-                        <li>Move one stand right after each stand (5 goes back to 1).</li>
-                        <li>Ties: a 10-target shoot-off from stands 1 and 5.</li>
-                    </ul>
+                    <div id="info-esp" class="tile-info hidden mt-2 pt-2 border-t border-slate-200">
+                        <p class="text-sm text-slate-700 mt-1.5">Choose the number of stands and pairs per stand, with an optional +1 single clay on each stand.</p>
+                    </div>
+                </div>
+                <div class="discipline-tile" data-storage-key="clayscorer_str">
+                    <div class="flex items-center gap-2">
+                        <a href="sportrap.html" class="tile-link flex items-center gap-3 flex-1 min-w-0">
+                            <span data-clay-icon="sportrap" data-clay-icon-class="w-6 h-6" class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-black text-orange-600 uppercase tracking-widest leading-none">STR</span>
+                                <span class="block text-lg font-black uppercase italic leading-tight mt-0.5">Sportrap</span>
+                            </span>
+                        </a>
+                        <button type="button" class="tile-info-btn" aria-expanded="false" aria-controls="info-str" aria-label="About Sportrap" title="About Sportrap"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
+                    </div>
                     <p class="tile-resume hidden mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1"></p>
-                </a>
-                <a href="compak.html" class="discipline-tile" data-storage-key="clayscorer_csp">
-                    <div class="flex items-center gap-2"><span data-clay-icon="compak" data-clay-icon-class="w-6 h-6" class="w-9 h-9 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span><span class="text-xs font-black text-orange-600 uppercase tracking-widest">CSP</span></div>
-                    <div class="text-lg font-black uppercase italic mt-1">Compak Sporting</div>
-                    <p class="text-sm text-slate-700 mt-1.5">5 stands · 5 targets per stand · 25 total.</p>
-                    <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
-                        <li>5 stands in a row behind a marked zone, with 6 traps A–F from left to right.</li>
-                        <li>Must include a left-to-right, a right-to-left and a going-away target.</li>
-                        <li>Each stand: 5 singles, 3 singles + 1 pair, or 1 single + 2 pairs (on report or sim).</li>
-                        <li>Squads of up to 6 move one stand right after each five. Cartridges 28 g max.</li>
-                    </ul>
+                    <div id="info-str" class="tile-info hidden mt-2 pt-2 border-t border-slate-200">
+                        <p class="text-sm text-slate-700 mt-1.5">5 stands · 5 targets per stand · 25 total.</p>
+                        <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
+                            <li>Stands 1–5 side by side and traps A–E, both numbered left to right.</li>
+                            <li>Each stand: a single, a pair on report, then a sim pair, as listed on its menu board.</li>
+                            <li>Move one stand right after each stand (5 goes back to 1).</li>
+                            <li>Ties: a 10-target shoot-off from stands 1 and 5.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="discipline-tile" data-storage-key="clayscorer_csp">
+                    <div class="flex items-center gap-2">
+                        <a href="compak.html" class="tile-link flex items-center gap-3 flex-1 min-w-0">
+                            <span data-clay-icon="compak" data-clay-icon-class="w-6 h-6" class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-black text-orange-600 uppercase tracking-widest leading-none">CSP</span>
+                                <span class="block text-lg font-black uppercase italic leading-tight mt-0.5">Compak Sporting</span>
+                            </span>
+                        </a>
+                        <button type="button" class="tile-info-btn" aria-expanded="false" aria-controls="info-csp" aria-label="About Compak Sporting" title="About Compak Sporting"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
+                    </div>
                     <p class="tile-resume hidden mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1"></p>
-                </a>
-                <a href="skeet.html" class="discipline-tile" data-storage-key="clayscorer_esk">
-                    <div class="flex items-center gap-2"><span data-clay-icon="skeet" data-clay-icon-class="w-6 h-6" class="w-9 h-9 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span><span class="text-xs font-black text-orange-600 uppercase tracking-widest">ESK</span></div>
-                    <div class="text-lg font-black uppercase italic mt-1">English Skeet</div>
-                    <p class="text-sm text-slate-700 mt-1.5">7 stations · standard CPSA sequence (H / L / H+L / L+H) plus the option target.</p>
+                    <div id="info-csp" class="tile-info hidden mt-2 pt-2 border-t border-slate-200">
+                        <p class="text-sm text-slate-700 mt-1.5">5 stands · 5 targets per stand · 25 total.</p>
+                        <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
+                            <li>5 stands in a row behind a marked zone, with 6 traps A–F from left to right.</li>
+                            <li>Must include a left-to-right, a right-to-left and a going-away target.</li>
+                            <li>Each stand: 5 singles, 3 singles + 1 pair, or 1 single + 2 pairs (on report or sim).</li>
+                            <li>Squads of up to 6 move one stand right after each five. Cartridges 28 g max.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="discipline-tile" data-storage-key="clayscorer_esk">
+                    <div class="flex items-center gap-2">
+                        <a href="skeet.html" class="tile-link flex items-center gap-3 flex-1 min-w-0">
+                            <span data-clay-icon="skeet" data-clay-icon-class="w-6 h-6" class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-black text-orange-600 uppercase tracking-widest leading-none">ESK</span>
+                                <span class="block text-lg font-black uppercase italic leading-tight mt-0.5">English Skeet</span>
+                            </span>
+                        </a>
+                        <button type="button" class="tile-info-btn" aria-expanded="false" aria-controls="info-esk" aria-label="About English Skeet" title="About English Skeet"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
+                    </div>
                     <p class="tile-resume hidden mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1"></p>
-                </a>
-                <a href="osk.html" class="discipline-tile" data-storage-key="clayscorer_osk">
-                    <div class="flex items-center gap-2"><span data-clay-icon="osk" data-clay-icon-class="w-6 h-6" class="w-9 h-9 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span><span class="text-xs font-black text-orange-600 uppercase tracking-widest">OSK</span></div>
-                    <div class="text-lg font-black uppercase italic mt-1">Olympic Skeet</div>
-                    <p class="text-sm text-slate-700 mt-1.5">8 stations · ISSF sequence · 25 targets, no option target.</p>
-                    <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
-                        <li>The 7 English Skeet stations plus station 8 between the high and low houses.</li>
-                        <li>Gun down (not mounted) until the target appears; it can come up to 3 seconds after the call.</li>
-                        <li>One shot per target. Station 4 is shot twice: singles after 3, two doubles after 7.</li>
-                        <li>Squads of up to 6; everyone shoots a station before the squad moves on.</li>
-                    </ul>
+                    <div id="info-esk" class="tile-info hidden mt-2 pt-2 border-t border-slate-200">
+                        <p class="text-sm text-slate-700 mt-1.5">7 stations · standard CPSA sequence (H / L / H+L / L+H) plus the option target.</p>
+                    </div>
+                </div>
+                <div class="discipline-tile" data-storage-key="clayscorer_osk">
+                    <div class="flex items-center gap-2">
+                        <a href="osk.html" class="tile-link flex items-center gap-3 flex-1 min-w-0">
+                            <span data-clay-icon="osk" data-clay-icon-class="w-6 h-6" class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-black text-orange-600 uppercase tracking-widest leading-none">OSK</span>
+                                <span class="block text-lg font-black uppercase italic leading-tight mt-0.5">Olympic Skeet</span>
+                            </span>
+                        </a>
+                        <button type="button" class="tile-info-btn" aria-expanded="false" aria-controls="info-osk" aria-label="About Olympic Skeet" title="About Olympic Skeet"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
+                    </div>
                     <p class="tile-resume hidden mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1"></p>
-                </a>
-                <a href="dtl.html" class="discipline-tile" data-storage-key="clayscorer_dtl">
-                    <div class="flex items-center gap-2"><span data-clay-icon="dtl" data-clay-icon-class="w-6 h-6" class="w-9 h-9 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span><span class="text-xs font-black text-orange-600 uppercase tracking-widest">DTL</span></div>
-                    <div class="text-lg font-black uppercase italic mt-1">Down The Line</div>
-                    <p class="text-sm text-slate-700 mt-1.5">5 pegs · 5 targets per peg · 25 targets.</p>
-                    <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
-                        <li>One trap in a trap house, five pegs in a line behind it. Targets fly 45–50 m, up to 22° either side.</li>
-                        <li>Squad of up to 5 takes one target each in turn; after five each, everyone moves one peg right (5 goes to 1).</li>
-                        <li>Two shots per target: 3 points for a first-barrel kill, 2 for a second, 0 if lost.</li>
-                        <li>Ranked on points (75 a round).</li>
-                    </ul>
+                    <div id="info-osk" class="tile-info hidden mt-2 pt-2 border-t border-slate-200">
+                        <p class="text-sm text-slate-700 mt-1.5">8 stations · ISSF sequence · 25 targets, no option target.</p>
+                        <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
+                            <li>The 7 English Skeet stations plus station 8 between the high and low houses.</li>
+                            <li>Gun down (not mounted) until the target appears; it can come up to 3 seconds after the call.</li>
+                            <li>One shot per target. Station 4 is shot twice: singles after 3, two doubles after 7.</li>
+                            <li>Squads of up to 6; everyone shoots a station before the squad moves on.</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="discipline-tile" data-storage-key="clayscorer_dtl">
+                    <div class="flex items-center gap-2">
+                        <a href="dtl.html" class="tile-link flex items-center gap-3 flex-1 min-w-0">
+                            <span data-clay-icon="dtl" data-clay-icon-class="w-6 h-6" class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-black text-orange-600 uppercase tracking-widest leading-none">DTL</span>
+                                <span class="block text-lg font-black uppercase italic leading-tight mt-0.5">Down The Line</span>
+                            </span>
+                        </a>
+                        <button type="button" class="tile-info-btn" aria-expanded="false" aria-controls="info-dtl" aria-label="About Down The Line" title="About Down The Line"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
+                    </div>
                     <p class="tile-resume hidden mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1"></p>
-                </a>
-                <a href="abt.html" class="discipline-tile" data-storage-key="clayscorer_abt">
-                    <div class="flex items-center gap-2"><span data-clay-icon="abt" data-clay-icon-class="w-6 h-6" class="w-9 h-9 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span><span class="text-xs font-black text-orange-600 uppercase tracking-widest">ABT</span></div>
-                    <div class="text-lg font-black uppercase italic mt-1">Automatic Ball Trap</div>
-                    <p class="text-sm text-slate-700 mt-1.5">5 stations · 25 targets.</p>
-                    <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
-                        <li>One trap that keeps changing angle (30–45° either side) and height, so targets are random and faster than DTL.</li>
-                        <li>Five stations in a line 15 m behind the trap house.</li>
-                        <li>Squads of up to 6: shoot one target, then move to the next station; the sixth waits behind station 1.</li>
-                        <li>Two shots per target, one point per kill with either barrel.</li>
-                    </ul>
+                    <div id="info-dtl" class="tile-info hidden mt-2 pt-2 border-t border-slate-200">
+                        <p class="text-sm text-slate-700 mt-1.5">5 pegs · 5 targets per peg · 25 targets.</p>
+                        <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
+                            <li>One trap in a trap house, five pegs in a line behind it. Targets fly 45–50 m, up to 22° either side.</li>
+                            <li>Squad of up to 5 takes one target each in turn; after five each, everyone moves one peg right (5 goes to 1).</li>
+                            <li>Two shots per target: 3 points for a first-barrel kill, 2 for a second, 0 if lost.</li>
+                            <li>Ranked on points (75 a round).</li>
+                        </ul>
+                    </div>
+                </div>
+                <div class="discipline-tile" data-storage-key="clayscorer_abt">
+                    <div class="flex items-center gap-2">
+                        <a href="abt.html" class="tile-link flex items-center gap-3 flex-1 min-w-0">
+                            <span data-clay-icon="abt" data-clay-icon-class="w-6 h-6" class="w-10 h-10 flex-shrink-0 flex items-center justify-center bg-orange-500 text-white rounded-lg"></span>
+                            <span class="min-w-0">
+                                <span class="block text-xs font-black text-orange-600 uppercase tracking-widest leading-none">ABT</span>
+                                <span class="block text-lg font-black uppercase italic leading-tight mt-0.5">Automatic Ball Trap</span>
+                            </span>
+                        </a>
+                        <button type="button" class="tile-info-btn" aria-expanded="false" aria-controls="info-abt" aria-label="About Automatic Ball Trap" title="About Automatic Ball Trap"><svg viewBox="0 0 24 24" class="w-5 h-5" fill="none" stroke="currentColor" stroke-width="2.25" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><circle cx="12" cy="12" r="10"/><path d="M12 16v-4"/><path d="M12 8h.01"/></svg></button>
+                    </div>
                     <p class="tile-resume hidden mt-2 text-xs font-semibold text-orange-800 bg-orange-50 border border-orange-200 rounded-lg px-2 py-1"></p>
-                </a>
+                    <div id="info-abt" class="tile-info hidden mt-2 pt-2 border-t border-slate-200">
+                        <p class="text-sm text-slate-700 mt-1.5">5 stations · 25 targets.</p>
+                        <ul class="tile-layout mt-1.5 space-y-0.5 text-xs text-slate-600 list-disc pl-4">
+                            <li>One trap that keeps changing angle (30–45° either side) and height, so targets are random and faster than DTL.</li>
+                            <li>Five stations in a line 15 m behind the trap house.</li>
+                            <li>Squads of up to 6: shoot one target, then move to the next station; the sixth waits behind station 1.</li>
+                            <li>Two shots per target, one point per kill with either barrel.</li>
+                        </ul>
+                    </div>
+                </div>
             </div>
         </section>
 
@@ -142,6 +212,16 @@
             const el = tile.querySelector('.tile-resume');
             el.textContent = `Continue: ${name} · ${shot} target${shot !== 1 ? 's' : ''} scored`;
             el.classList.remove('hidden');
+        });
+
+        // Info buttons: show / hide a discipline's layout and rules under its tile.
+        document.querySelectorAll('.tile-info-btn').forEach((btn) => {
+            btn.addEventListener('click', () => {
+                const panel = document.getElementById(btn.getAttribute('aria-controls'));
+                const open = btn.getAttribute('aria-expanded') !== 'true';
+                btn.setAttribute('aria-expanded', String(open));
+                panel.classList.toggle('hidden', !open);
+            });
         });
 
         // Service workers require an http(s) origin — skip under file:// so we don't spam the console.
