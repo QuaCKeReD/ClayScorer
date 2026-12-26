@@ -132,7 +132,7 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 ### English Sporting (ESP)
 
-On each stand, under **Pairs on this stand**, choose 2–6 pairs (it starts at the round's **Pairs per stand**). Once the stand has a score, these settings fold under a **Stand settings** line that sums them up, such as *3 pairs · +1 single · On report*; tap it (the arrow turns) to open or fold them. The **Clay presentation** section above folds the same way. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
+On each stand, under **Pairs on this stand**, choose 2–6 pairs (it starts at the round's **Pairs per stand**). Once the stand has a score, these settings fold under a **Stand settings** line that sums them up, such as *3 pairs · +1 single · On report*; tap it (the arrow turns) to open or fold them. The **Clay presentation** section below it folds the same way. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
 
 ### Sportrap (STR) and Compak (CSP)
 

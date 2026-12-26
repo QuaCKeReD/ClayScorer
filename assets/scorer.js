@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings disclosure arrow)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings above clay presentation)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3048,9 +3048,8 @@
                     </button>
                 </div>
 
-                ${standDescriptionControl}
-
                 <div id="scoring-controls"></div>
+                ${standDescriptionControl}
                 <div id="scoring-area" class="divide-y divide-slate-300"></div>
             </section>
 
