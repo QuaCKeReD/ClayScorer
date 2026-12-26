@@ -81,8 +81,10 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; m
     margin-inline: calc((100% - 8px) / 6 * var(--shots, 2) * 0.25) !important; }
 .pair-stack.pair-current.pair-grow { animation: pair-grow 0.25s ease-out; }
 @keyframes pair-grow { from { transform: scale(1); } to { transform: scale(1.5); } }
-/* Room above and below (and inside the scrolling strip) for the 50% bigger pair. */
-.shooting-row .score-groups, .score-groups.has-current { padding: 38px 5px; margin: -2px -5px; width: calc(100% + 10px) !important; }
+/* Room above and below (and inside the scrolling strip) for the 50% bigger pair, only in the row
+   that holds it. --cur-pad is a quarter of that pair's own height (set by render(), since Sportrap /
+   Compak pairs carry trap letters and Skeet pairs labels) plus a little for its shadow. */
+.score-groups.has-current { padding: var(--cur-pad, 38px) 5px; margin: -2px -5px; width: calc(100% + 10px) !important; }
 @keyframes lead-pulse {
     0% { box-shadow: 0 0 0 0 rgba(249, 115, 22, 0.4); }
     70% { box-shadow: 0 0 0 10px rgba(249, 115, 22, 0); }

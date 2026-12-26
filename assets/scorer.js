@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (clay presentation folds once scored)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (enlarged-pair room sized to the pair)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3857,6 +3857,12 @@
         }
         lastCurrentPairKey = renderedPairKey;
         const tapNow = lastTap;
+        // Room for the enlarged pair: half of the 50% growth above and below it (offsetHeight is the
+        // unscaled height), plus a few pixels for its shadow.
+        sArea.querySelectorAll('.score-groups.has-current').forEach(groupsEl => {
+            const cur = groupsEl.querySelector('.pair-current');
+            if (cur) groupsEl.style.setProperty('--cur-pad', `${Math.ceil(cur.offsetHeight * 0.25) + 6}px`);
+        });
         if (SCROLL_SCORE_ROWS) positionScoreStrips(sArea, st, prevStripScroll);
         lastTap = null;
         if (shootingRow && shooterChanged && (tapNow || centreShooterNext)) centreShootingRow(shootingRow);
