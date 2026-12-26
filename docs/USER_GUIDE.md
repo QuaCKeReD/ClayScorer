@@ -204,7 +204,7 @@ One trap in a trap house, with five pegs in a line behind it (CPSA Booklet 7). T
 - **Format** (Round setup, before anything is scored; CPSA Booklet 7 sections 1–4):
   - **DTL**: the standard game above.
   - **Single Barrel**: one cartridge, so just **H** or **M**, one point a kill.
-  - **Double Rise**: two targets thrown together, one shot at each. Each box is a pair (**H** / **M** for each target), one point per target, scored as 5 pairs from each peg (50 targets a round).
+  - **Double Rise**: two targets thrown together, one shot at each. Each box is a pair (**H** / **M** for each target), one point per target, scored as 5 pairs from each peg (50 targets a round). On a phone the pairs sit side by side and the row scrolls sideways, as on English Sporting.
   - **Handicap by Distance**: scored exactly like DTL, but each shooter fires from a distance set by their class: AA 23 yd, A 21, B 19, C 17 (unclassified 21). Each row shows the shooter's yardage beside the peg.
 
   The scorecard, PDF and Presentation name the format (e.g. *Single Barrel DTL*), and the CSV keeps it when imported again.

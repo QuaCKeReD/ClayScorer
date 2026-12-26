@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (STR/CSP 5–7 stands, remove presentation)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (double rise rows scroll)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -32,7 +32,6 @@
     const MAX_STANDS = 40;              // English Sporting: stands 1–40
     const CLASSES = ['AAA', 'AA', 'A', 'B', 'C', 'U'];
     const HAS_STAND_DESCRIPTIONS = D.enableStandDescriptions !== false;
-    const SCROLL_SCORE_ROWS = D.scrollScoreRows !== false;
     const HAS_PRESENTATION_MAP = D.id === 'compak' || D.id === 'sportrap';
     const ROTATE = !HAS_PRESENTATION_MAP && D.showFirstUpRotation !== false;
     const ROUND_LABEL = HAS_PRESENTATION_MAP ? 'Round' : D.standLabel;
@@ -53,6 +52,8 @@
     // Double Rise throws two targets together: pairs, twice the targets per stand.
     const pairsVariant = () => !!variantInfo()?.pairs;
     const singleTargetsOn = () => !!D.singleTargets && !pairsVariant();
+    // Phone rows scroll sideways with pairs side by side (ESP, CSP, and DTL Double Rise's pairs).
+    const scrollScoreRows = () => D.scrollScoreRows !== false || pairsVariant();
     // Shown wherever the discipline is named (headers, exports): "Single Barrel DTL" etc.
     const disciplineTitle = () => (variantInfo() && variantInfo() !== VARIANTS[0] ? variantInfo().title : D.name);
     // Handicap by Distance: firing mark by DTL class (B7 4.00; unclassified shoot from 21 yd, 4.01).
@@ -4061,7 +4062,7 @@
                 </div>
                 <div class="flex items-center gap-1 flex-shrink-0"><div class="text-xl font-black italic text-slate-900">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span>${ptsHtml}</div>${foldBtn}</div>
             </div>
-            <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-groups${currentGroup ? ' has-current' : ''} score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : `class="score-groups${currentGroup ? ' has-current' : ''} flex flex-wrap gap-1 w-full"`}>${gridHtml}${optionHtml}</div>`;
+            <div ${scrollScoreRows() ? `data-score-strip="${s.id}" class="score-groups${currentGroup ? ' has-current' : ''} score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : `class="score-groups${currentGroup ? ' has-current' : ''} flex flex-wrap gap-1 w-full"`}>${gridHtml}${optionHtml}</div>`;
             sArea.appendChild(row);
         }
         lastCurrentPairKey = renderedPairKey;
@@ -4129,7 +4130,7 @@
             setCurPad(cur);
             if (curPadObserver) curPadObserver.observe(cur);
         });
-        if (SCROLL_SCORE_ROWS) positionScoreStrips(sArea, st, prevStripScroll);
+        if (scrollScoreRows()) positionScoreStrips(sArea, st, prevStripScroll);
         lastTap = null;
         if (shootingRow && shooterChanged && (tapNow || centreShooterNext)) centreShootingRow(shootingRow);
         centreShooterNext = false;
