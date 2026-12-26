@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (DTL formats)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (STR/CSP 5–7 stands, remove presentation)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -63,7 +63,7 @@
     // repeat the fixed layout (stand n uses fixedStands[(n - 1) % length]); on STR/CSP the first five
     // stay the physical stands that hold the menus, later rounds start each shooter on one of them.
     const EXTENDABLE = !!(D.extendableStands && D.fixedStands);
-    const MAX_EXTENDED = 20;
+    const MAX_EXTENDED = D.maxStands || 20;   // STR / CSP: 7 physical stands
     const fixedTemplate = (idx) => {
         if (!D.fixedStands) return null;
         const t = D.fixedStands[idx % D.fixedStands.length];
@@ -491,7 +491,9 @@
         state._sportrapStandFormatDefaultVersion = SPORTRAP_STAND_FORMAT_DEFAULT_VERSION;
     }
 
+    // STR / CSP with more stands: every stand is a physical stand (and a round of the squad).
     function physicalStandCount() {
+        if (EXTENDABLE && HAS_PRESENTATION_MAP) return Math.max(1, state.stands?.length || D.fixedStands.length);
         return Math.max(1, D.fixedStands?.length || state.stands?.length || 1);
     }
 
@@ -1035,10 +1037,14 @@
             const want = Math.max(D.fixedStands.length, Math.min(MAX_EXTENDED, parseInt(c, 10) || D.fixedStands.length));
             const dropped = state.stands.slice(want);
             if (dropped.some(st => state.shooters.some(sh => (state.hits[sh.id]?.[st.id] || []).some(h => h !== null && h !== undefined)))
-                && !confirm(`${ROUND_LABEL}s ${dropped[0].id}–${dropped[dropped.length - 1].id} have scores. Remove them?`)) { render(); return; }
+                && !confirm(HAS_PRESENTATION_MAP
+                    ? `Removing ${PHYSICAL_STAND_LABEL.toLowerCase()}s ${dropped[0].id}–${dropped[dropped.length - 1].id} also removes rounds R${dropped[0].id}–R${dropped[dropped.length - 1].id}, which have scores. Remove them?`
+                    : `${ROUND_LABEL}s ${dropped[0].id}–${dropped[dropped.length - 1].id} have scores. Remove them?`)) { render(); return; }
             state.stands = normalizeStands([...state.stands.slice(0, want), ...Array.from({ length: Math.max(0, want - state.stands.length) }, () => ({}))]
                 .map((st, idx) => (st.id ? st : { ...fixedTemplate(idx), id: idx + 1 })));
-            if (HAS_PRESENTATION_MAP) { shareCoursePresentations(); state.shooters.forEach(sh => state.stands.forEach(st => getShooterRoundStand(sh.id, st.id))); }
+            // STR / CSP: the course gets the new stands' presentations, and rounds nobody has shot yet
+            // re-rotate the squad over the new number of stands.
+            if (HAS_PRESENTATION_MAP) { shareCoursePresentations(); reflowShooterStands(); state.shooters.forEach(sh => state.stands.forEach(st => getShooterRoundStand(sh.id, st.id))); }
             if (state.activeIdx >= want) state.activeIdx = want - 1;
             render(); save();
             return;
@@ -1866,6 +1872,27 @@
         st.presentationCount = presentationCountForStand(st) + 1;
         st.clayMeta = normalizeClayMeta(st.clayMeta, presentationCountForStand(st));
         shareCoursePresentations();
+        render(); save();
+    };
+
+    // Compak: remove the last presentation added with + Presentation (never below the standard
+    // count). Stand menus that use it lose that clay (shown as "?") after a confirm.
+    window.removePresentationOption = () => {
+        if (state.isLocked || D.id !== 'compak') return;
+        adoptCourseView();
+        const st = clayMetaStand();
+        const count = presentationCountForStand(st);
+        if (count <= (D.presentationCount || 0)) return;
+        const letter = presentationLabel(count - 1);
+        const usedOn = physicalStands().filter(x => getStandPresentationMap(x).includes(count)).map(x => x.id);
+        if (usedOn.length && !confirm(`Presentation ${letter} is on the menu of ${PHYSICAL_STAND_LABEL.toLowerCase()} ${usedOn.join(', ')}. Remove it anyway? Those clays will need a new presentation.`)) return;
+        if (!usedOn.length && !isClayMetaEmpty(st.clayMeta?.[count - 1] || {}) && !confirm(`Remove presentation ${letter} and its description?`)) return;
+        const next = count - 1;
+        if (next === D.presentationCount) delete st.presentationCount; else st.presentationCount = next;
+        st.clayMeta = normalizeClayMeta((st.clayMeta || []).slice(0, next), next);
+        state.stands.forEach(x => { if (x !== st) { if (st.presentationCount) x.presentationCount = st.presentationCount; else delete x.presentationCount; } });
+        shareCoursePresentations();
+        state.stands.forEach(x => getStandPresentationMap(x));
         render(); save();
     };
 
@@ -2971,7 +2998,7 @@
                </div>` : ''}`
             : EXTENDABLE
             ? `<div class="space-y-1 min-w-0">
-                 <label for="field-stand-count" class="${LABEL}">Number of ${ROUND_LABEL.toLowerCase()}s</label>
+                 <label for="field-stand-count" class="${LABEL}">Number of ${(HAS_PRESENTATION_MAP ? PHYSICAL_STAND_LABEL : ROUND_LABEL).toLowerCase()}s</label>
                  <select id="field-stand-count" onchange="updateStandCount(this.value)" class="${FIELD}"></select>
                </div>${VARIANTS ? `
                <div class="space-y-1 min-w-0">
@@ -3130,11 +3157,11 @@
                     <div id="course-summary" class="mt-1 pl-6 text-sm font-semibold text-slate-800"></div>
                 </summary>
                 <div class="px-3 pb-3 pt-2 space-y-3 border-t border-slate-100">
-                    <p class="text-xs text-slate-600">Describe the course's presentations, then type each ${PHYSICAL_STAND_LABEL.toLowerCase()}'s menu. A <strong>round</strong> (R1, R2…) is one pass of the squad; each shooter starts each round on a physical ${PHYSICAL_STAND_LABEL.toLowerCase()} (1–${physicalStandCount()}).</p>
+                    <p class="text-xs text-slate-600">Describe the course's presentations, then type each ${PHYSICAL_STAND_LABEL.toLowerCase()}'s menu. A <strong>round</strong> (R1, R2…) is one pass of the squad; each shooter starts each round on a different physical ${PHYSICAL_STAND_LABEL.toLowerCase()}, so the squad shoots one round per ${PHYSICAL_STAND_LABEL.toLowerCase()}.</p>
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-1.5">
                             <div class="${SECTION_HEAD}">1. Presentations</div>
-                            ${D.id === 'compak' ? `<button onclick="addPresentationOption()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900 flex-shrink-0">+ Presentation</button>` : ''}
+                            ${D.id === 'compak' ? `<div class="flex gap-1.5 flex-shrink-0"><span id="presentation-remove-slot"></span><button onclick="addPresentationOption()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900">+ Presentation</button></div>` : ''}
                         </div>
                         ${presentationTextBoxHtml(false)}
                         <div id="fixed-presentation-controls" class="grid grid-cols-1 sm:grid-cols-2 lg:grid-cols-3 gap-1.5"></div>
@@ -3672,7 +3699,7 @@
             sel.innerHTML = Array.from({ length: MAX_EXTENDED - D.fixedStands.length + 1 }, (_, k) => {
                 const n = D.fixedStands.length + k;
                 const t = Array.from({ length: n }, (_, i) => fixedTemplate(i).targets).reduce((a, b) => a + b, 0);
-                return `<option value="${n}">${n} ${ROUND_LABEL.toLowerCase()}s · ${t} targets</option>`;
+                return HAS_PRESENTATION_MAP ? `<option value="${n}">${n} ${PHYSICAL_STAND_LABEL.toLowerCase()}s</option>` : `<option value="${n}">${n} ${ROUND_LABEL.toLowerCase()}s · ${t} targets</option>`;
             }).join('');
             sel.value = String(state.stands.length);
             sel.disabled = !!state.isLocked;
@@ -3851,6 +3878,12 @@
             const cs = courseStandView();
             const ms = menuStand();
             fixedPresentationEl.innerHTML = renderClayMetaControls(cs);
+            const removeSlot = document.getElementById('presentation-remove-slot');
+            if (removeSlot) {
+                const pc = presentationCountForStand(cs);
+                removeSlot.innerHTML = pc > (D.presentationCount || 0) && !state.isLocked
+                    ? `<button onclick="removePresentationOption()" class="${BTN_SMALL} bg-white text-red-700 border-red-300" title="Remove presentation ${presentationLabel(pc - 1)}">− ${escapeHtml(presentationLabel(pc - 1))}</button>` : '';
+            }
             document.getElementById('course-stand-picker').innerHTML = physicalStands().map((x, i) => {
                 const on = x === ms;
                 const menu = standMenuText(x);
