@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (folded rows: dot and cross)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (folded rows: / and O)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3818,12 +3818,14 @@
             const finished = shooterStandStats(s.id, st).completed;
             const rowOpened = openShooterRows.has(`${st.id}:${s.id}`);
             if (finished && !isShooting && !currentGroup && !rowOpened) {
-                // Hit = green dot, miss = red cross (shape as well as colour, for sunlight and colour blindness).
+                // Scorecard marks: a green / for a hit, a red O for a miss (shape as well as colour,
+                // for sunlight and colour blindness); a grey dash if not shot.
+                const mark = (path, cls) => `<svg class="w-4 h-4 ${cls}" viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
                 const dot = (h) => h === true
-                    ? '<span class="w-3.5 h-3.5 rounded-full bg-emerald-600"></span>'
+                    ? mark('<path d="M11.5 2L4.5 14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>', 'text-emerald-600')
                     : h === false
-                        ? '<svg class="w-3.5 h-3.5 text-red-600" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
-                        : '<span class="w-3.5 h-3.5 rounded-full border-2 border-slate-300"></span>';
+                        ? mark('<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="2.75"/>', 'text-red-600')
+                        : mark('<path d="M4 8h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>', 'text-slate-400');
                 const dots = groups.map(g => `<span class="inline-flex gap-0.5">${g.map(idx => dot(hits[idx])).join('')}</span>`).join('')
                     + (optionOnThisStand ? `<span class="inline-flex gap-0.5 items-center">${dot(optionHit)}<span class="text-[11px] font-bold text-orange-700 ml-0.5">${escapeHtml(OPTION.label || 'OPT')}</span></span>` : '');
                 row.className = 'p-2.5';

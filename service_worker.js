@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clayscorer-v114';
+const CACHE_NAME = 'clayscorer-v115';
 
 // Same-origin assets: `cache.addAll` is all-or-nothing, but these are local files
 // we control, so a hard-fail here is the right behaviour.
