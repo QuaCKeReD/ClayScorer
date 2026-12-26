@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings above clay presentation)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (first-open pair room, no jump on first tap)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1250,6 +1250,8 @@
         const stand = state.stands.find(s => s.id === stId);
         if (!stand) return;
         const stack = btn?.closest?.('.pair-stack');
+        const tappedRow = btn?.closest?.('[data-shooter-row]');
+        if (tappedRow) scrollAnchor = { shId, top: tappedRow.getBoundingClientRect().top };
         if (stack && !stack.classList.contains('pair-current')) {
             clearTimeout(pickTimer);
             pickedGroup = { stId, shId, first: Number(stack.dataset.first) };
@@ -3344,6 +3346,8 @@
     let pickedGroup = null;
     let pickScroll = null;
     let pickTimer = null;
+    let curPadObserver = null;
+    let scrollAnchor = null;   // { shId, top }: the tapped row's screen position before the re-render
     // Shooters who've finished the stand fold to one line (name, score, hit/miss dots); tapping
     // opens them for a look or a correction. Keys `${standId}:${shooterId}`, UI only.
     const openShooterRows = new Set();
@@ -3750,6 +3754,7 @@
             const row = document.createElement('div');
             row.className = `p-2.5 space-y-1.5 ${isShooting ? `first-up-highlight shooting-row${shooterChanged ? ' shooting-grow' : ''}` : ''} ${state.isLocked ? 'pointer-events-none' : ''}`;
             if (isShooting) shootingRow = row;
+            row.dataset.shooterRow = s.id;
 
             const selectedStandId = HAS_PRESENTATION_MAP ? getShooterRoundStand(s.id, st.id) : st.id;
             const setupStand = HAS_PRESENTATION_MAP ? (state.stands.find(stand => stand.id === selectedStandId) || st) : st;
@@ -3852,12 +3857,48 @@
             sArea.appendChild(row);
         }
         lastCurrentPairKey = renderedPairKey;
+        // A tap can fold things above the scores (Round setup, stand settings, Clay presentation, a
+        // finished shooter's row); keep the tapped shooter's row where it was on screen.
+        if (scrollAnchor) {
+            const anchorRow = sArea.querySelector(`[data-shooter-row="${scrollAnchor.shId}"]`);
+            if (anchorRow) {
+                const shift = Math.round(anchorRow.getBoundingClientRect().top - scrollAnchor.top);
+                if (shift) window.scrollBy({ top: shift, behavior: 'instant' });
+            }
+            scrollAnchor = null;
+        }
         const tapNow = lastTap;
         // Room for the enlarged pair: half of the 50% growth above and below it (offsetHeight is the
-        // unscaled height), plus a few pixels for its shadow.
-        sArea.querySelectorAll('.score-groups.has-current').forEach(groupsEl => {
-            const cur = groupsEl.querySelector('.pair-current');
-            if (cur) groupsEl.style.setProperty('--cur-pad', `${Math.ceil(cur.offsetHeight * 0.25) + 6}px`);
+        // unscaled height), plus a few pixels for its shadow. A ResizeObserver keeps it right when
+        // the pair's size settles later (on first open the styles may still be loading).
+        if (curPadObserver) curPadObserver.disconnect();
+        const setCurPad = (cur) => {
+            const groupsEl = cur.closest('.score-groups');
+            cur.dataset.measured = `${cur.offsetWidth}x${cur.offsetHeight}`;
+            if (groupsEl && cur.offsetHeight) groupsEl.style.setProperty('--cur-pad', `${Math.ceil(cur.offsetHeight * 0.25) + 6}px`);
+        };
+        // When the pair's size settles, also redo its strip's spacers and centre it again.
+        const recentreStrip = (cur) => {
+            const strip = cur.closest('[data-score-strip]');
+            if (!strip || !strip.classList.contains('strip-centre')) return;
+            const groups = Array.from(strip.children);
+            const start = Math.max(0, Math.round((strip.clientWidth - groups[0].offsetWidth) / 2 - 4));
+            strip.style.setProperty('--strip-start', `${start}px`);
+            strip.style.setProperty('--strip-end', `${Math.max(0, (strip.clientWidth - groups[groups.length - 1].offsetWidth) / 2 - 4)}px`);
+            lastStripStart[strip.dataset.scoreStrip] = { start, width: strip.clientWidth };
+            strip.scrollLeft = stripLeftToCentre(strip, cur);
+            updateStripFade(strip);
+        };
+        curPadObserver = window.ResizeObserver ? new ResizeObserver(entries => entries.forEach(e => {
+            // Only act on a real change from the size measured at render.
+            const cur = e.target;
+            if (`${cur.offsetWidth}x${cur.offsetHeight}` === cur.dataset.measured) return;
+            setCurPad(cur);
+            recentreStrip(cur);
+        })) : null;
+        sArea.querySelectorAll('.score-groups.has-current .pair-current').forEach(cur => {
+            setCurPad(cur);
+            if (curPadObserver) curPadObserver.observe(cur);
         });
         if (SCROLL_SCORE_ROWS) positionScoreStrips(sArea, st, prevStripScroll);
         lastTap = null;
