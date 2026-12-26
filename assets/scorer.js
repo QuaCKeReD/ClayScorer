@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (first-open pair room, no jump on first tap)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings arrow always)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3199,12 +3199,15 @@
         if (window.lucide) lucide.createIcons();
     }
 
-    // Once a stand has a score, its settings (pairs, +1, report/sim) fold under a "Stand settings"
-    // disclosure row showing a summary; its arrow opens / folds them (UI only, per stand: standSettingsOpenId).
-    let standSettingsOpenId = null;
+    // A stand's settings (pairs, +1, report/sim) sit under a "Stand settings" disclosure row with a
+    // summary. They're open until the stand has a score, then fold; the arrow opens / folds them.
+    // standSettingsChoice: { stId, open } once the arrow is tapped on that stand; otherwise the
+    // settings are open until the stand has a score, then folded.
+    let standSettingsChoice = null;
+    const standSettingsOpen = (st) => standSettingsChoice?.stId === st.id ? standSettingsChoice.open : standProgress(st) === 'empty';
     window.toggleStandSettings = () => {
         const st = state.stands[state.activeIdx];
-        standSettingsOpenId = standSettingsOpenId === st.id ? null : st.id;
+        standSettingsChoice = { stId: st.id, open: !standSettingsOpen(st) };
         renderScoringControls();
         if (window.lucide) lucide.createIcons();
     };
@@ -3212,10 +3215,9 @@
         const el = document.getElementById('scoring-controls');
         if (!D.editable.targetsPerStand && !D.editable.extraClay) { el.innerHTML = ''; return; }
         const st = state.stands[state.activeIdx];
-        const started = standProgress(st) !== 'empty';
-        const settingsOpen = !started || standSettingsOpenId === st.id;
+        const settingsOpen = standSettingsOpen(st);
         let html = '';
-        if (started) {
+        {
             // A disclosure row like the Clay presentation heading: arrow, title, then the summary.
             const parts = [];
             if (D.editable.targetsPerStand) parts.push(`${st.targets / 2} pairs`);
