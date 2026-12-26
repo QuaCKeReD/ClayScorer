@@ -36,7 +36,7 @@ Screenshots are from an iPhone. Names and grounds in them are made up. For what 
 
 Open the app's web address and pick a discipline. Each discipline keeps its own rounds, so a Sporting round and a Skeet round never get mixed up.
 
-Each tile shows the discipline's code and name; tap it to start scoring. The **ⓘ** button on the right opens a short summary of the layout and rules under the tile (from the CPSA, FITASC and ISSF rule books; check the current rules for competitions), and tapping it again hides it. If a discipline has a round in progress, its tile shows **Continue: …** with the ground or event and how many targets have been scored.
+Each tile shows the discipline's code and name; tap it to start scoring. The **ⓘ** button on the right opens a summary under the tile: the layout, how the squad shoots and moves, what's thrown, scoring and how ties are settled (from the CPSA, FITASC and ISSF rule books; check the current rules for competitions), and tapping it again hides it. If a discipline has a round in progress, its tile shows **Continue: …** with the ground or event and how many targets have been scored.
 
 **Install it on your phone** so it opens full screen like an app:
 
