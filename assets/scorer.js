@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (OSK, DTL, ABT)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (more stands on 5-stand disciplines)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -45,6 +45,14 @@
     const PEG_ROTATION = !!D.pegRotation;
     const BARREL_POINTS = !!D.barrelPoints;
     const standName = (st) => st?.name ?? st?.id;
+    // Five-stand disciplines (STR, CSP, DTL, ABT) can be shot as more than one round of 25:
+    // extendableStands lets Round setup add stands (5 by default, up to MAX_EXTENDED). Extra stands
+    // repeat the fixed layout (stand n uses fixedStands[(n - 1) % length]); on STR/CSP the first five
+    // stay the physical stands that hold the menus, later rounds start each shooter on one of them.
+    const EXTENDABLE = !!(D.extendableStands && D.fixedStands);
+    const MAX_EXTENDED = 20;
+    const fixedTemplate = (idx) => (D.fixedStands ? D.fixedStands[idx % D.fixedStands.length] : null);
+    const physicalStands = () => state.stands.slice(0, physicalStandCount());
     // Scorecard photo import reads the original four disciplines only (DTL needs 1st/2nd barrel marks).
     const PHOTO_IMPORT = ['sporting', 'sportrap', 'compak', 'skeet'].includes(D.id);
     const PHYSICAL_STAND_LABEL = 'Stand';
@@ -561,7 +569,8 @@
             ...current.map(st => (Array.isArray(st.clayMeta) ? st.clayMeta.reduce((m, meta, i) => (isClayMetaEmpty(meta) ? m : i + 1), 0) : 0)),
             ...Object.values(state?.standPresentation || {}).map(v => highest(Array.isArray(v) ? v : [])),
             ...Object.values(state?.presentationMap || {}).flatMap(byStand => Object.values(byStand || {}).map(v => highest(Array.isArray(v) ? v : []))));
-        return D.fixedStands.map((fixed, idx) => {
+        const count = EXTENDABLE ? Math.max(D.fixedStands.length, Math.min(MAX_EXTENDED, current.length)) : D.fixedStands.length;
+        return Array.from({ length: count }, (_, idx) => ({ ...fixedTemplate(idx), id: idx < D.fixedStands.length ? fixedTemplate(idx).id : idx + 1 })).map((fixed, idx) => {
             const existing = current.find(st => st.id === fixed.id) || current[idx] || {};
             const keepCount = existing.presentationCount || (D.presentationCount && usedCount > D.presentationCount ? usedCount : 0);
             const normalized = {
@@ -992,6 +1001,19 @@
     };
 
     window.updateStandCount = (c) => {
+        if (EXTENDABLE) {
+            if (state.isLocked) return;
+            const want = Math.max(D.fixedStands.length, Math.min(MAX_EXTENDED, parseInt(c, 10) || D.fixedStands.length));
+            const dropped = state.stands.slice(want);
+            if (dropped.some(st => state.shooters.some(sh => (state.hits[sh.id]?.[st.id] || []).some(h => h !== null && h !== undefined)))
+                && !confirm(`${ROUND_LABEL}s ${dropped[0].id}–${dropped[dropped.length - 1].id} have scores. Remove them?`)) { render(); return; }
+            state.stands = normalizeStands([...state.stands.slice(0, want), ...Array.from({ length: Math.max(0, want - state.stands.length) }, () => ({}))]
+                .map((st, idx) => (st.id ? st : { ...fixedTemplate(idx), id: idx + 1 })));
+            if (HAS_PRESENTATION_MAP) { shareCoursePresentations(); state.shooters.forEach(sh => state.stands.forEach(st => getShooterRoundStand(sh.id, st.id))); }
+            if (state.activeIdx >= want) state.activeIdx = want - 1;
+            render(); save();
+            return;
+        }
         if (!D.editable.standCount) return;
         const count = parseInt(c);
         const current = state.stands.length;
@@ -1722,7 +1744,8 @@
         if (v.presentationCount) src.presentationCount = v.presentationCount;
         src.clayMeta = v.clayMeta.map(m => JSON.parse(JSON.stringify(m)));
     }
-    const menuStand = () => state.stands[courseStandIdx !== null && state.stands[courseStandIdx] ? courseStandIdx : state.activeIdx];
+    // The menu shown: the picked physical stand, else the active round's (rounds past the fifth show stand 1–5 in turn).
+    const menuStand = () => state.stands[courseStandIdx !== null && state.stands[courseStandIdx] && courseStandIdx < physicalStandCount() ? courseStandIdx : state.activeIdx % physicalStandCount()];
     window.pickCourseStand = (i) => { courseStandIdx = i; render(); };
     // Copy the course presentations (from stand 1) to every other stand.
     function shareCoursePresentations() {
@@ -2091,7 +2114,7 @@
         if (!stands) {
             const defaultTargets = D.fixedStands ? null : (D.defaults?.targetsPerStand || 8);
             stands = standCols.map((sc, idx) => ({
-                targets: D.fixedStands ? (D.fixedStands[idx]?.targets ?? defaultTargets ?? 8) : defaultTargets,
+                targets: D.fixedStands ? (fixedTemplate(idx)?.targets ?? defaultTargets ?? 8) : defaultTargets,
                 extraClay: sc.extraClay,
                 clayMeta: [],
             }));
@@ -2158,9 +2181,9 @@
 
         // Fixed disciplines: the CSV's stand structure must line up with the discipline's fixed layout.
         if (D.fixedStands) {
-            const ok = parsed.stands.length === D.fixedStands.length
+            const ok = (EXTENDABLE ? parsed.stands.length >= D.fixedStands.length && parsed.stands.length <= MAX_EXTENDED : parsed.stands.length === D.fixedStands.length)
                 && parsed.stands.every((s, idx) => {
-                    const fixed = D.fixedStands[idx];
+                    const fixed = fixedTemplate(idx);
                     const isMigratedOptionStand = OPTION
                         && OPTION.migrateFromStandId === fixed.id
                         && s.targets === fixed.targets + 1;
@@ -2177,7 +2200,7 @@
         if (HAS_STAND_DESCRIPTIONS && HAS_PRESENTATION_MAP && (parsed.meta.coursePresentationText || '').trim()) importedState.coursePresentationText = parsed.meta.coursePresentationText;
         // Rebuild stands using imported target/extraClay/description + labels from D.fixedStands if it exists
         importedState.stands = parsed.stands.map((s, idx) => {
-            const fixed = D.fixedStands?.[idx];
+            const fixed = fixedTemplate(idx);
             return {
                 id: s.id,
                 targets: fixed?.targets ?? s.targets,
@@ -2237,7 +2260,7 @@
                     } else {
                         const standIdx = parsed.stands.findIndex(st => st.id === OPTION.migrateFromStandId);
                         const legacyHits = parsed.totals[srcName]?.[standIdx];
-                        const fixedTotal = D.fixedStands?.[standIdx]?.targets;
+                        const fixedTotal = fixedTemplate(standIdx)?.targets;
                         if (Number.isFinite(legacyHits) && Number.isFinite(fixedTotal) && legacyHits > fixedTotal) {
                             importedState.optionHits[sh.id] = {
                                 standId: OPTION.fallbackStandId,
@@ -2526,7 +2549,7 @@
         // STR/CSP: one course-wide list, then each stand's menu.
         const blocks = HAS_PRESENTATION_MAP
             ? [{ title: 'Course', text: (state.coursePresentationText || '').trim(), lines: standPresentationLines(courseStandView()) },
-               { title: `${PHYSICAL_STAND_LABEL} menus`, lines: state.stands.filter(x => standMenuText(x)).map(x => `${PHYSICAL_STAND_LABEL} ${x.id}: ${standMenuText(x)}`) }]
+               { title: `${PHYSICAL_STAND_LABEL} menus`, lines: physicalStands().filter(x => standMenuText(x)).map(x => `${PHYSICAL_STAND_LABEL} ${x.id}: ${standMenuText(x)}`) }]
                 .filter(b => b.lines.length || b.text)
             : state.stands
                 .map(st => ({ title: `${ROUND_LABEL} ${st.id}${st.extraClay ? ' (+1)' : ''}${st.simPairs ? ' · sim pairs' : ''}`, text: (st.presentationText || '').trim(), lines: standPresentationLines(st) }))
@@ -2907,6 +2930,17 @@
                    ${(D.targetOptions || [4, 6, 8, 10]).map(o => `<option value="${o}">${o / 2} pairs</option>`).join('')}
                  </select>
                </div>` : ''}`
+            : EXTENDABLE
+            ? `<div class="space-y-1 min-w-0">
+                 <label for="field-stand-count" class="${LABEL}">Number of ${ROUND_LABEL.toLowerCase()}s</label>
+                 <select id="field-stand-count" onchange="updateStandCount(this.value)" class="${FIELD}">
+                   ${Array.from({ length: MAX_EXTENDED - D.fixedStands.length + 1 }, (_, k) => {
+                       const n = D.fixedStands.length + k;
+                       const t = Array.from({ length: n }, (_, i) => fixedTemplate(i).targets).reduce((a, b) => a + b, 0);
+                       return `<option value="${n}">${n} ${ROUND_LABEL.toLowerCase()}s · ${t} targets</option>`;
+                   }).join('')}
+                 </select>
+               </div>`
             : `<div class="space-y-1 min-w-0">
                  <span class="${LABEL}">Format</span>
                  <div id="field-format" class="h-11 flex items-center bg-slate-100 border border-slate-300 rounded-lg px-2 text-sm font-semibold text-slate-700"></div>
@@ -3057,7 +3091,7 @@
                     <div id="course-summary" class="mt-1 pl-6 text-sm font-semibold text-slate-800"></div>
                 </summary>
                 <div class="px-3 pb-3 pt-2 space-y-3 border-t border-slate-100">
-                    <p class="text-xs text-slate-600">Describe the course's presentations, then type each ${PHYSICAL_STAND_LABEL.toLowerCase()}'s menu. A <strong>round</strong> (R1–R${state.stands.length}) is one pass of the squad; each shooter starts each round on a physical ${PHYSICAL_STAND_LABEL.toLowerCase()} (1–${physicalStandCount()}).</p>
+                    <p class="text-xs text-slate-600">Describe the course's presentations, then type each ${PHYSICAL_STAND_LABEL.toLowerCase()}'s menu. A <strong>round</strong> (R1, R2…) is one pass of the squad; each shooter starts each round on a physical ${PHYSICAL_STAND_LABEL.toLowerCase()} (1–${physicalStandCount()}).</p>
                     <div>
                         <div class="flex items-center justify-between gap-2 mb-1.5">
                             <div class="${SECTION_HEAD}">1. Presentations</div>
@@ -3593,7 +3627,11 @@
         const wxEl = document.getElementById('weather-section');
         if (wxEl) wxEl.innerHTML = window.ClayWeather ? ClayWeather.sectionHtml(state.weather) : '';
         const totalTargets = scheduledRoundTargets() + (OPTION ? 1 : 0);
-        if (D.editable.standCount) {
+        if (EXTENDABLE) {
+            const sel = document.getElementById('field-stand-count');
+            sel.value = String(state.stands.length);
+            sel.disabled = !!state.isLocked;
+        } else if (D.editable.standCount) {
             document.getElementById('field-stand-count').value = state.stands.length;
             const pairsSel = document.getElementById('field-default-pairs');
             if (pairsSel) { pairsSel.value = String(defaultPairsTargets()); pairsSel.disabled = !!state.isLocked; }
@@ -3762,7 +3800,7 @@
             const cs = courseStandView();
             const ms = menuStand();
             fixedPresentationEl.innerHTML = renderClayMetaControls(cs);
-            document.getElementById('course-stand-picker').innerHTML = state.stands.map((x, i) => {
+            document.getElementById('course-stand-picker').innerHTML = physicalStands().map((x, i) => {
                 const on = x === ms;
                 const menu = standMenuText(x);
                 return `<button type="button" role="tab" aria-selected="${on}" onclick="pickCourseStand(${i})" class="flex-shrink-0 min-w-[4.5rem] max-w-[9rem] px-2.5 py-1.5 rounded-lg border text-left ${on ? 'bg-orange-500 border-orange-500 text-white' : 'bg-white border-slate-300 text-slate-800'}">
@@ -3771,7 +3809,7 @@
                 </button>`;
             }).join('');
             const described = (cs.clayMeta || []).filter(m => !isClayMetaEmpty(m)).length;
-            const doneStands = state.stands.filter(x => standMenuText(x)).length;
+            const doneStands = physicalStands().filter(x => standMenuText(x)).length;
             document.getElementById('course-summary').textContent = `${described}/${(cs.clayMeta || []).length} presentations described · ${doneStands}/${state.stands.length} ${PHYSICAL_STAND_LABEL.toLowerCase()}s have a menu`;
         }
         renderScoringControls();
@@ -3833,7 +3871,7 @@
             const standPresentationMap = HAS_PRESENTATION_MAP ? getStandPresentationMap(setupStand) : [];
             const shooterStandSelect = HAS_PRESENTATION_MAP
                 ? `<select onchange="updateShooterRoundStand(${s.id},${st.id},this.value)" aria-label="${escapeHtml(s.name)} starts on stand" class="h-7 bg-slate-50 border border-slate-200 rounded-md px-1 text-xs font-semibold text-slate-700">
-                    ${state.stands.map(setup => `<option value="${setup.id}" ${selectedStandId === setup.id ? 'selected' : ''}>${PHYSICAL_STAND_LABEL} ${setup.id}</option>`).join('')}
+                    ${physicalStands().map(setup => `<option value="${setup.id}" ${selectedStandId === setup.id ? 'selected' : ''}>${PHYSICAL_STAND_LABEL} ${setup.id}</option>`).join('')}
                 </select>`
                 : '';
             const formatCaption = { single: 'Single', report: 'On report', sim: 'Sim pair' };
