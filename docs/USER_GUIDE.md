@@ -132,7 +132,7 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 ### English Sporting (ESP)
 
-On each stand, under **Pairs on this stand**, choose 2–6 pairs (it starts at the round's **Pairs per stand**). Once the stand has a score, these settings fold into one line, such as *3 pairs · +1 single · On report*; tap **Change** to open them again and **Done** to fold them. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
+On each stand, under **Pairs on this stand**, choose 2–6 pairs (it starts at the round's **Pairs per stand**). Once the stand has a score, these settings fold into one line, such as *3 pairs · +1 single · On report*; tap **Change** to open them again and **Done** to fold them. The **Clay presentation** section above folds the same way. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
 
 ### Sportrap (STR) and Compak (CSP)
 
@@ -176,7 +176,7 @@ A shooter who is straight after 24 targets takes the option on station 7.
 
 You can record how each clay is presented. It's optional, and it doesn't affect scores. The descriptions appear in the app and on a separate page of the printed and shared scorecards.
 
-- **English Sporting:** the **Clay presentation** section sits in each stand's scoring card, with one button per clay (Clay 1, Clay 2, and Extra for a +1). The heading shows how many clays are described, e.g. *2/3 described*. Tap the heading to show or hide the section; each device remembers your choice.
+- **English Sporting:** the **Clay presentation** section sits in each stand's scoring card, with one button per clay (Clay 1, Clay 2, and Extra for a +1). The heading shows how many clays are described, e.g. *2/3 described*. Tap the heading to show or hide the section; each device remembers your choice for stands not yet shot. Once a stand has a score, the section folds away (like the stand settings) unless you open it on that stand.
 - **Sportrap and Compak:** use **Course setup › Presentations**, which describes presentations A, B, C… once for the whole course. The printed and shared scorecards list them once, followed by each stand's menu.
 
 ### Describing the clays in your own words

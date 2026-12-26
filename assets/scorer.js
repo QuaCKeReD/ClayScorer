@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (folding rows, wake lock, shared dialogs)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (clay presentation folds once scored)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -773,6 +773,24 @@
     }
     window.savePresentationOpen = (open) => {
         try { localStorage.setItem(PRESENTATION_OPEN_KEY, open ? '1' : '0'); } catch (e) {}
+    };
+    // Same rule as the stand settings: once a stand has a score the section folds, unless it was
+    // opened by hand on that stand (UI only: presentationOpenStandId). Before that, the per-device
+    // preference applies. panelWant is what render() last set, so its own toggle events are ignored.
+    let presentationOpenStandId = null, panelWant = null;
+    function syncPresentationPanel(st) {
+        const panel = document.getElementById('clay-meta-panel');
+        if (!panel) return;
+        const want = standProgress(st) !== 'empty' ? presentationOpenStandId === st.id : readPresentationOpen();
+        panelWant = want;
+        if (panel.open !== want) panel.open = want;
+    }
+    window.onPresentationToggle = (open) => {
+        if (open === panelWant) return;
+        panelWant = open;
+        const st = state.stands[state.activeIdx];
+        if (standProgress(st) !== 'empty') presentationOpenStandId = open ? st.id : null;
+        else savePresentationOpen(open);
     };
 
     function closeClayMetaControls() {
@@ -2843,7 +2861,7 @@
                  <div id="field-format" class="h-11 flex items-center bg-slate-100 border border-slate-300 rounded-lg px-2 text-sm font-semibold text-slate-700"></div>
                </div>`;
         const standDescriptionControl = HAS_STAND_DESCRIPTIONS && !HAS_PRESENTATION_MAP
-            ? `<details id="clay-meta-panel" class="group bg-slate-500 border-t border-slate-400 no-print" ${readPresentationOpen() ? 'open' : ''} ontoggle="window.savePresentationOpen && savePresentationOpen(this.open)">
+            ? `<details id="clay-meta-panel" class="group bg-slate-500 border-t border-slate-400 no-print" ${readPresentationOpen() ? 'open' : ''} ontoggle="window.onPresentationToggle && onPresentationToggle(this.open)">
                     <summary class="list-none cursor-pointer px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-white">
                         <span class="flex items-center gap-1.5 min-w-0"><i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 transition-transform group-open:rotate-90"></i> Clay presentation <span class="font-normal text-slate-200 group-open:hidden">(tap to show)</span><span class="font-normal text-slate-200 hidden group-open:inline">— tap a clay to describe it</span></span>
                         <span id="clay-meta-count" class="flex-shrink-0 font-normal text-slate-200"></span>
@@ -3700,6 +3718,7 @@
             document.getElementById('course-summary').textContent = `${described}/${(cs.clayMeta || []).length} presentations described · ${doneStands}/${state.stands.length} ${PHYSICAL_STAND_LABEL.toLowerCase()}s have a menu`;
         }
         renderScoringControls();
+        syncPresentationPanel(st);
         renderStandFormatControls();
 
         // Scoring rows. Sporting rotates first-up; Compak/Sportrap keep shooter order fixed.
