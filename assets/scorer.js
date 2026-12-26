@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (enlarged-pair room sized to the pair)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings disclosure arrow)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3198,8 +3198,8 @@
         if (window.lucide) lucide.createIcons();
     }
 
-    // Once a stand has a score, its settings (pairs, +1, report/sim) fold into one summary line;
-    // tapping it opens them again (UI only, per stand: standSettingsOpenId).
+    // Once a stand has a score, its settings (pairs, +1, report/sim) fold under a "Stand settings"
+    // disclosure row showing a summary; its arrow opens / folds them (UI only, per stand: standSettingsOpenId).
     let standSettingsOpenId = null;
     window.toggleStandSettings = () => {
         const st = state.stands[state.activeIdx];
@@ -3212,18 +3212,20 @@
         if (!D.editable.targetsPerStand && !D.editable.extraClay) { el.innerHTML = ''; return; }
         const st = state.stands[state.activeIdx];
         const started = standProgress(st) !== 'empty';
-        if (started && standSettingsOpenId !== st.id) {
+        const settingsOpen = !started || standSettingsOpenId === st.id;
+        let html = '';
+        if (started) {
+            // A disclosure row like the Clay presentation heading: arrow, title, then the summary.
             const parts = [];
             if (D.editable.targetsPerStand) parts.push(`${st.targets / 2} pairs`);
             if (D.editable.extraClay && st.extraClay) parts.push('+1 single');
             if (!D.fixedStands) parts.push(st.simPairs ? 'Sim pairs' : 'On report');
-            el.innerHTML = `<button type="button" onclick="toggleStandSettings()" aria-expanded="false" class="w-full bg-slate-500 px-3 h-10 flex items-center justify-between gap-2 text-white no-print">
-                <span class="text-sm font-semibold truncate">${parts.join(' · ')}</span>
-                <span class="flex-shrink-0 inline-flex items-center gap-1 text-xs font-bold text-orange-100"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Change</span>
+            html += `<button type="button" onclick="toggleStandSettings()" aria-expanded="${settingsOpen}" class="w-full bg-slate-500 border-t border-slate-400 px-3 py-2 flex items-center justify-between gap-2 text-xs font-semibold text-white text-left no-print">
+                <span class="flex items-center gap-1.5 min-w-0"><i data-lucide="chevron-right" class="w-4 h-4 flex-shrink-0 transition-transform ${settingsOpen ? 'rotate-90' : ''}"></i> Stand settings</span>
+                <span class="flex-shrink-0 font-normal text-slate-200 truncate">${parts.join(' · ')}</span>
             </button>`;
-            return;
+            if (!settingsOpen) { el.innerHTML = html; return; }
         }
-        let html = '';
         if (D.editable.targetsPerStand) {
             const opts = D.targetOptions || [4, 6, 8, 10];
             html += `<div class="bg-slate-500 px-2 pt-2 pb-1 no-print">
@@ -3246,11 +3248,6 @@
             html += `<div class="bg-slate-500 px-2 pb-2 no-print">
                 <div class="text-[11px] font-semibold text-white mb-1">Pairs thrown</div>
                 <div class="flex gap-1">${seg(!st.simPairs, 'On report', false)}${seg(!!st.simPairs, 'Sim pairs', true)}</div>
-            </div>`;
-        }
-        if (started) {
-            html += `<div class="bg-slate-500 px-2 pb-2 flex justify-end no-print">
-                <button type="button" onclick="toggleStandSettings()" aria-expanded="true" class="${BTN_SMALL} bg-slate-700 text-white border-slate-400 inline-flex items-center gap-1"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i> Done</button>
             </div>`;
         }
         el.innerHTML = html;
