@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (double rise rows scroll)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (class change redraws)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -1295,7 +1295,8 @@
         if (GEAR_FIELDS.includes(field) && !String(value || '').trim()) delete state.shooters[idx][field];
         else state.shooters[idx][field] = GEAR_FIELDS.includes(field) ? String(value).trim() : value;
         save();
-        if (field === 'name') render(); else refreshRegularStar(idx);
+        // The class select also redraws: DTL Handicap by Distance shows each shooter's yardage from it.
+        if (field === 'name' || field === 'class') render(); else refreshRegularStar(idx);
     };
 
     function ensureHitsArray(shId, stand) {
