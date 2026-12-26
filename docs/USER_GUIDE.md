@@ -251,7 +251,7 @@ The description builds itself as you go and is shown at the bottom of the window
    - **Search** looks up a place by name. It starts with the ground's name; pick the right one from the list.
 2. **Time.** It defaults to now for today's round.
 3. **Get weather** fills in the conditions, temperature, wind speed, wind direction and gusts for that place and time, from [Open-Meteo](https://open-meteo.com). It works for today, recent and past rounds, and up to about two weeks ahead.
-4. Check or change anything, or skip *Get weather* and fill the fields in yourself. Then tap **Save**.
+4. Check or change anything, or skip *Get weather* and fill the fields in yourself. Conditions are listed A–Z, and **Wind from** offers the 8 main compass points (N, NE, E … NW). *Get weather* can fill a finer direction such as WSW, which is then added to the list. Then tap **Save**.
 
 Temperatures are in °C and wind in mph; *wind from* is the direction the wind blows from. Tap **Edit** on an entry to change or delete it.
 

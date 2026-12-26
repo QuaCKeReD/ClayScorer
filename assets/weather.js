@@ -19,6 +19,10 @@
     const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
     const CONDITIONS = ['Sunny', 'Clear', 'Mainly clear', 'Partly cloudy', 'Overcast', 'Fog', 'Drizzle', 'Light rain', 'Rain', 'Heavy rain', 'Showers', 'Sleet', 'Snow', 'Thunderstorm'];
     const COMPASS = ['N', 'NNE', 'NE', 'ENE', 'E', 'ESE', 'SE', 'SSE', 'S', 'SSW', 'SW', 'WSW', 'W', 'WNW', 'NW', 'NNW'];
+    // The Wind from list offers the 8 main points; Get weather can still fill any of the 16
+    // (it's then added to the list so it shows).
+    const COMPASS_8 = ['N', 'NE', 'E', 'SE', 'S', 'SW', 'W', 'NW'];
+    const windDirOptions = (current) => COMPASS.filter(c => COMPASS_8.includes(c) || c === current);
 
     // WMO weather codes (as returned by Open-Meteo) → the conditions list above.
     function conditionsFromCode(code, isDay = 1) {
@@ -261,15 +265,15 @@
                         <div data-wx-results class="space-y-1"></div>
                     </div>
                     <div class="flex gap-2 items-end">
-                        <div class="flex-1">${field('Time', `<input type="time" data-wx-f="time" value="${esc(draft.time || '')}" class="${INPUT}">`)}</div>
-                        <button type="button" data-wx="fetch" class="h-11 px-3 rounded-lg bg-orange-500 text-white text-sm font-bold flex-shrink-0 disabled:opacity-50" ${draft.place ? '' : 'disabled'}>Get weather</button>
+                        <div class="flex-shrink-0">${field('Time', `<input type="time" step="60" data-wx-f="time" value="${esc(draft.time || '')}" class="${INPUT} !w-[8.75rem] text-base leading-[2.6rem] tabular-nums [&::-webkit-date-and-time-value]:text-left [&::-webkit-datetime-edit]:leading-[2.6rem] [&::-webkit-datetime-edit]:p-0">`)}</div>
+                        <button type="button" data-wx="fetch" class="h-11 px-3 rounded-lg bg-orange-500 text-white text-sm font-bold flex-1 disabled:opacity-50" ${draft.place ? '' : 'disabled'}>Get weather</button>
                     </div>
                     <div data-wx-status class="text-xs text-slate-600 min-h-[1rem]"></div>
-                    ${field('Conditions', `<select data-wx-f="conditions" class="${INPUT}"><option value="">—</option>${CONDITIONS.map(c => `<option ${draft.conditions === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
+                    ${field('Conditions', `<select data-wx-f="conditions" class="${INPUT}"><option value="">—</option>${[...CONDITIONS].sort((a, b) => a.localeCompare(b)).map(c => `<option ${draft.conditions === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
                     <div class="grid grid-cols-2 gap-2">
                         ${field('Temperature (°C)', `<input type="number" inputmode="decimal" step="1" data-wx-f="tempC" value="${draft.tempC ?? ''}" class="${INPUT}">`)}
                         ${field('Wind (mph)', `<input type="number" inputmode="numeric" step="1" min="0" data-wx-f="windMph" value="${draft.windMph ?? ''}" class="${INPUT}">`)}
-                        ${field('Wind from', `<select data-wx-f="windDir" class="${INPUT}"><option value="">—</option>${COMPASS.map(c => `<option ${draft.windDir === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
+                        ${field('Wind from', `<select data-wx-f="windDir" class="${INPUT}"><option value="">—</option>${windDirOptions(draft.windDir).map(c => `<option ${draft.windDir === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
                         ${field('Gusts (mph, optional)', `<input type="number" inputmode="numeric" step="1" min="0" data-wx-f="gustMph" value="${draft.gustMph ?? ''}" class="${INPUT}">`)}
                     </div>
                     <p class="text-[11px] text-slate-500">Weather data from Open-Meteo.com. Place names from OpenStreetMap. Your location is only sent to look up the weather and the nearest place.</p>
@@ -358,6 +362,11 @@
                 const wx = await fetchWeather(draft.place, host().round().date, time);
                 Object.assign(draft, { conditions: wx.conditions, tempC: wx.tempC, windMph: wx.windMph, windDir: wx.windDir, gustMph: wx.gustMph, source: 'auto' });
                 const set = (f, v) => { const i = document.querySelector(`#weather-dialog [data-wx-f="${f}"]`); if (i) i.value = v ?? ''; };
+                // A 16-point direction (e.g. WSW) isn't in the 8-point list: add it so it shows.
+                const dirSel = document.querySelector('#weather-dialog [data-wx-f="windDir"]');
+                if (dirSel && wx.windDir && ![...dirSel.options].some(o => o.value === wx.windDir)) {
+                    dirSel.innerHTML = `<option value="">—</option>${windDirOptions(wx.windDir).map(c => `<option>${c}</option>`).join('')}`;
+                }
                 set('conditions', wx.conditions); set('tempC', wx.tempC); set('windMph', wx.windMph); set('windDir', wx.windDir); set('gustMph', wx.gustMph);
                 status(`Weather for ${wx.hour} at ${draft.place.name}. Check it and press Save.`);
             } catch (err) {
