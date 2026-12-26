@@ -38,6 +38,14 @@
             alternateShots: true,
             pegRotation: true,
             barrelPoints: true,
+            // Round setup › Format (CPSA B7 §§1–4). Double Rise: two targets together, one shot at each,
+            // scored here as 5 pairs from each peg (50 targets a round of 5 stands).
+            variants: [
+                { id: 'standard', label: 'DTL: two barrels, 3 / 2 points', title: 'Down The Line' },
+                { id: 'single', label: 'Single Barrel: one shot, 1 point', title: 'Single Barrel DTL', onePoint: true },
+                { id: 'double', label: 'Double Rise: pairs, 1 point each', title: 'Double Rise DTL', onePoint: true, pairs: true },
+                { id: 'handicap', label: 'Handicap by Distance', title: 'Handicap by Distance DTL' }
+            ],
             editable: { standCount: false, targetsPerStand: false, extraClay: false },
             extendableStands: true,             // 5 stands by default; Round setup can add more (up to 20)
             fixedStands: [

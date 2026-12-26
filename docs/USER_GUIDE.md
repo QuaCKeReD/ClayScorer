@@ -201,6 +201,13 @@ One trap in a trap house, with five pegs in a line behind it (CPSA Booklet 7). T
 - **Changing pegs.** After five targets each, everyone moves one peg to the right, and peg 5 walks round to peg 1. That is the next stand (2–5), and the peg tags update.
 - **Two shots per target.** Each box has three buttons: **H** for a first-barrel kill (3 points), **2** for a second-barrel kill (2 points), **M** for a lost target (0). Each row shows kills and points, e.g. *4/5 · 11 pts*.
 - **Points decide it.** The leaderboard, scorecard, PDF and CSV show kills and points, and shooters are ranked on points (75 a round), then kills. On the scorecard a second-barrel kill is a lighter green cell marked **2**.
+- **Format** (Round setup, before anything is scored; CPSA Booklet 7 sections 1–4):
+  - **DTL**: the standard game above.
+  - **Single Barrel**: one cartridge, so just **H** or **M**, one point a kill.
+  - **Double Rise**: two targets thrown together, one shot at each. Each box is a pair (**H** / **M** for each target), one point per target, scored as 5 pairs from each peg (50 targets a round).
+  - **Handicap by Distance**: scored exactly like DTL, but each shooter fires from a distance set by their class: AA 23 yd, A 21, B 19, C 17 (unclassified 21). Each row shows the shooter's yardage beside the peg.
+
+  The scorecard, PDF and Presentation name the format (e.g. *Single Barrel DTL*), and the CSV keeps it when imported again.
 
 ### Automatic Ball Trap (ABT)
 

@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (more stands on 5-stand disciplines)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (DTL formats)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -40,10 +40,23 @@
     // turn (singleTargets + alternateShots). DTL also moves each shooter one peg right per stand
     // (pegRotation, CPSA B7 1.12) and scores 3 points for a 1st-barrel kill, 2 for a 2nd (barrelPoints,
     // B7 1.19–1.21). Fixed stands may carry a display `name` (Olympic Skeet shoots station 4 twice).
-    const SINGLE_TARGETS = !!D.singleTargets;
     const ALTERNATE_SHOTS = !!D.alternateShots;
     const PEG_ROTATION = !!D.pegRotation;
-    const BARREL_POINTS = !!D.barrelPoints;
+    // Round formats a discipline offers (D.variants: DTL, Single Barrel, Double Rise, Handicap by
+    // Distance — CPSA B7 §§1–4). state.variant is stored only when not the first (default) one,
+    // and can only change while nothing is scored.
+    const VARIANTS = Array.isArray(D.variants) && D.variants.length ? D.variants : null;
+    const variantInfo = () => (VARIANTS && VARIANTS.find(v => v.id === state?.variant)) || (VARIANTS ? VARIANTS[0] : null);
+    const variantId = () => variantInfo()?.id || '';
+    // Two shots, 3 / 2 / 0 points (standard DTL and Handicap); Single Barrel and Double Rise score 1 a kill.
+    const barrelPointsOn = () => !!D.barrelPoints && !variantInfo()?.onePoint;
+    // Double Rise throws two targets together: pairs, twice the targets per stand.
+    const pairsVariant = () => !!variantInfo()?.pairs;
+    const singleTargetsOn = () => !!D.singleTargets && !pairsVariant();
+    // Shown wherever the discipline is named (headers, exports): "Single Barrel DTL" etc.
+    const disciplineTitle = () => (variantInfo() && variantInfo() !== VARIANTS[0] ? variantInfo().title : D.name);
+    // Handicap by Distance: firing mark by DTL class (B7 4.00; unclassified shoot from 21 yd, 4.01).
+    const HANDICAP_YARDS = { AAA: 23, AA: 23, A: 21, B: 19, C: 17, U: 21 };
     const standName = (st) => st?.name ?? st?.id;
     // Five-stand disciplines (STR, CSP, DTL, ABT) can be shot as more than one round of 25:
     // extendableStands lets Round setup add stands (5 by default, up to MAX_EXTENDED). Extra stands
@@ -51,7 +64,11 @@
     // stay the physical stands that hold the menus, later rounds start each shooter on one of them.
     const EXTENDABLE = !!(D.extendableStands && D.fixedStands);
     const MAX_EXTENDED = 20;
-    const fixedTemplate = (idx) => (D.fixedStands ? D.fixedStands[idx % D.fixedStands.length] : null);
+    const fixedTemplate = (idx) => {
+        if (!D.fixedStands) return null;
+        const t = D.fixedStands[idx % D.fixedStands.length];
+        return pairsVariant() ? { ...t, targets: t.targets * 2 } : t;
+    };
     const physicalStands = () => state.stands.slice(0, physicalStandCount());
     // Scorecard photo import reads the original four disciplines only (DTL needs 1st/2nd barrel marks).
     const PHOTO_IMPORT = ['sporting', 'sportrap', 'compak', 'skeet'].includes(D.id);
@@ -1000,6 +1017,18 @@
         history = null; render(); save();
     };
 
+    window.setVariant = (v) => {
+        if (!VARIANTS || state.isLocked) return;
+        const anyShot = state.shooters.some(sh => shooterHasScores(sh.id));
+        if (anyShot) { notify('The format can only be changed before any target is scored.', 'error'); render(); return; }
+        const pick = VARIANTS.find(x => x.id === v) || VARIANTS[0];
+        if (pick === VARIANTS[0]) delete state.variant; else state.variant = pick.id;
+        state.hits = {};
+        delete state.secondBarrel;
+        state.stands = normalizeStands(state.stands.map((st, idx) => ({ ...st, targets: fixedTemplate(idx).targets })));
+        history = null; render(); save();
+    };
+
     window.updateStandCount = (c) => {
         if (EXTENDABLE) {
             if (state.isLocked) return;
@@ -1295,10 +1324,10 @@
         history = { hits: JSON.parse(JSON.stringify(state.hits)), optionHits: JSON.parse(JSON.stringify(state.optionHits || {})), secondBarrel: JSON.parse(JSON.stringify(state.secondBarrel || {})) };
         const arr = ensureHitsArray(shId, stand);
         // val: true = hit (1st barrel on DTL), 2 = 2nd-barrel kill (DTL), false = miss. Same again clears.
-        const curr = arr[idx] === true && BARREL_POINTS && isSecondBarrel(shId, stId, idx) ? 2 : arr[idx];
+        const curr = arr[idx] === true && barrelPointsOn() && isSecondBarrel(shId, stId, idx) ? 2 : arr[idx];
         const next = curr === val ? null : val;
         arr[idx] = next === null ? null : next !== false;
-        if (BARREL_POINTS) setSecondBarrel(shId, stId, idx, next === 2);
+        if (barrelPointsOn()) setSecondBarrel(shId, stId, idx, next === 2);
         lastTap = { shId, stId, idx };
         if (stack && pickedGroup && pickedGroup.stId === stId && pickedGroup.shId === shId) {
             const first = Number(stack.dataset.first), last = Number(stack.dataset.last);
@@ -1895,7 +1924,7 @@
     // Every output (scorecard grid, CSV, Presentation) lists shooters by total, highest first;
     // ties keep the squad's shooting order.
     // DTL ranks by points (then kills).
-    const shootersByTotal = () => state.shooters.slice().sort((a, b) => (BARREL_POINTS ? getShooterPoints(b.id) - getShooterPoints(a.id) : 0) || getShooterTotal(b.id) - getShooterTotal(a.id));
+    const shootersByTotal = () => state.shooters.slice().sort((a, b) => (barrelPointsOn() ? getShooterPoints(b.id) - getShooterPoints(a.id) : 0) || getShooterTotal(b.id) - getShooterTotal(a.id));
 
     window.deleteCurrentRound = async () => {
         const key = state._roundKey || (isNamedRound(state) ? roundKey(state) : null);
@@ -1983,6 +2012,7 @@
         if (state.weather?.entries?.length) csv += `Weather,${q(JSON.stringify(state.weather))}\n`;
         csv += `${HAS_PRESENTATION_MAP ? 'Rounds' : 'Stands'},${state.stands.map(s => `${s.targets}${s.simPairs ? 's' : ''}${s.extraClay ? '+1' : ''}`).join(',')}\n`;
         if (OPTION) csv += `Option Target,${q(OPTION.label || 'OPT')}\n`;
+        if (VARIANTS && variantInfo() !== VARIANTS[0]) csv += `Format,${q(variantInfo().id)}\n`;
         // Only emit the Descriptions line if any stand actually has one — keeps the CSV
         // tidy for rounds that never used the field.
         if (HAS_STAND_DESCRIPTIONS && state.stands.some(s => (s.description || '').trim())) {
@@ -2003,13 +2033,13 @@
         const byTotal = shootersByTotal();
         // Totals block (shooters by total, as in every output): per-shooter, per-stand hits + grand total
         csv += `Shooter,CPSA,Class,`;
-        csv += state.stands.map(s => `${abbr}${standName(s)}${s.extraClay ? '+1' : ''}`).join(',') + `,Total${BARREL_POINTS ? ',Points' : ''}\n`;
+        csv += state.stands.map(s => `${abbr}${standName(s)}${s.extraClay ? '+1' : ''}`).join(',') + `,Total${barrelPointsOn() ? ',Points' : ''}\n`;
         byTotal.forEach(s => {
             const perStand = state.stands.map(st => {
                 const base = state.hits[s.id]?.[st.id]?.filter(h => h === true).length || 0;
                 return base + (getOptionHitForStand(s.id, st.id) === true ? 1 : 0);
             });
-            csv += `${q(s.name)},${q(s.cpsa)},${q(s.class)},${perStand.join(',')},${getShooterTotal(s.id)}${BARREL_POINTS ? `,${getShooterPoints(s.id)}` : ''}\n`;
+            csv += `${q(s.name)},${q(s.cpsa)},${q(s.class)},${perStand.join(',')},${getShooterTotal(s.id)}${barrelPointsOn() ? `,${getShooterPoints(s.id)}` : ''}\n`;
         });
         // Details block: per-target H (hit) / M (miss) / . (not shot). Lets importCSV
         // reconstruct the exact hit arrays instead of falling back to "N hits at front".
@@ -2019,7 +2049,7 @@
                 const arr = state.hits[s.id]?.[st.id];
                 if (!arr || !arr.length) return;
                 // H = hit (1st barrel on DTL), 2 = 2nd-barrel kill (DTL), M = miss, . = not shot.
-                const shots = arr.map((h, idx) => h === true ? (BARREL_POINTS && isSecondBarrel(s.id, st.id, idx) ? '2' : 'H') : h === false ? 'M' : '.').join('');
+                const shots = arr.map((h, idx) => h === true ? (barrelPointsOn() && isSecondBarrel(s.id, st.id, idx) ? '2' : 'H') : h === false ? 'M' : '.').join('');
                 csv += `${q(s.name)},${st.id},${shots}\n`;
             });
         });
@@ -2061,6 +2091,7 @@
             if (key === 'Discipline') meta.discipline = rest[0];
             else if (key === 'Date') meta.date = rest[0];
             else if (key === 'Ground') meta.ground = rest[0];
+            else if (key === 'Format') meta.variant = rest[0];
             else if (key === 'Event') meta.event = rest[0];
             else if (key === 'Option Target') meta.optionTarget = rest[0];
             else if (key === 'Weather') { try { meta.weather = JSON.parse(rest[0]); } catch (e) {} }
@@ -2180,6 +2211,12 @@
         }
 
         // Fixed disciplines: the CSV's stand structure must line up with the discipline's fixed layout.
+        // The CSV's format (DTL variants) decides the layout it's checked against; the live round's
+        // format is restored once the imported stands are built.
+        const liveVariant = state.variant;
+        const importVariant = VARIANTS && VARIANTS.some(v => v.id === parsed.meta.variant) && parsed.meta.variant !== VARIANTS[0].id ? parsed.meta.variant : null;
+        if (importVariant) state.variant = importVariant; else delete state.variant;
+        const restoreVariant = () => { if (liveVariant) state.variant = liveVariant; else delete state.variant; };
         if (D.fixedStands) {
             const ok = (EXTENDABLE ? parsed.stands.length >= D.fixedStands.length && parsed.stands.length <= MAX_EXTENDED : parsed.stands.length === D.fixedStands.length)
                 && parsed.stands.every((s, idx) => {
@@ -2189,7 +2226,7 @@
                         && s.targets === fixed.targets + 1;
                     return s.targets === fixed.targets || isMigratedOptionStand;
                 });
-            if (!ok) { notify(`Stand structure doesn't match ${D.name}'s fixed layout — import cancelled.`, 'error'); return; }
+            if (!ok) { restoreVariant(); notify(`Stand structure doesn't match ${D.name}'s fixed layout — import cancelled.`, 'error'); return; }
         }
 
         const importedState = makeDefaultState();
@@ -2213,6 +2250,8 @@
                 ...(fixed?.labels ? { labels: fixed.labels } : {}),
             };
         });
+        if (importVariant) importedState.variant = importVariant;
+        restoreVariant();
         // Fresh shooter ids so they don't collide with any existing round's ids
         importedState.shooters = parsed.shooters.map((sh, idx) => ({
             id: Date.now() + idx,
@@ -2234,7 +2273,7 @@
                 if (detail) {
                     arr = detail.split('').slice(0, total).map(c => c === 'H' || c === '2' ? true : c === 'M' ? false : null);
                     while (arr.length < total) arr.push(null);
-                    if (BARREL_POINTS) detail.split('').slice(0, total).forEach((c, k) => {
+                    if (barrelPointsOn()) detail.split('').slice(0, total).forEach((c, k) => {
                         if (c !== '2') return;
                         const sb = importedState.secondBarrel || (importedState.secondBarrel = {});
                         ((sb[sh.id] || (sb[sh.id] = {}))[st.id] || (sb[sh.id][st.id] = [])).push(k);
@@ -2518,7 +2557,7 @@
                     const d = (idx) => {
                         if (idx >= total) return { m: '', bg: 'transparent' };
                         // Colour only: green = hit, red = miss.
-                        if (hits[idx] === true && BARREL_POINTS && isSecondBarrel(s.id, st.id, idx)) return { m: '2', bg: '#bbf7d0' };
+                        if (hits[idx] === true && barrelPointsOn() && isSecondBarrel(s.id, st.id, idx)) return { m: '2', bg: '#bbf7d0' };
                         if (hits[idx] === true) return { m: '', bg: hitBg };
                         if (hits[idx] === false) return { m: '', bg: missBg };
                         return { m: '', bg: 'transparent' };
@@ -2535,7 +2574,7 @@
                 const optStand = opt?.standId ? `${abbr} ${opt.standId}` : '';
                 r1 += `<td style="background:${optBg}; vertical-align:middle; border-left:${blockBorder} !important; border-right:${blockBorder} !important; ${shooterBorder} ${shooterBottomBorder}" rowspan="2">${optionCell(optMark, optStand)}</td>`;
             }
-            r1 += `<td style="font-weight:bold; font-size:16pt; vertical-align:middle; background:#fafafa; border-left:${blockBorder} !important; ${shooterBorder} ${shooterBottomBorder}" rowspan="2"><div class="cell-center" style="flex-direction:column;"><span>${s.t}</span>${BARREL_POINTS ? `<span style="font-size:9pt; font-weight:700;">${getShooterPoints(s.id)} pts</span>` : ''}</div></td></tr>`;
+            r1 += `<td style="font-weight:bold; font-size:16pt; vertical-align:middle; background:#fafafa; border-left:${blockBorder} !important; ${shooterBorder} ${shooterBottomBorder}" rowspan="2"><div class="cell-center" style="flex-direction:column;"><span>${s.t}</span>${barrelPointsOn() ? `<span style="font-size:9pt; font-weight:700;">${getShooterPoints(s.id)} pts</span>` : ''}</div></td></tr>`;
             grid.innerHTML += r1 + r2 + '</tr>';
         });
     }
@@ -2557,7 +2596,7 @@
         if (!blocks.length) return '';
         const ground = escapeHtml(state.ground || 'N/A');
         const date = escapeHtml(yyyymmdd(state.date) || 'N/A');
-        const title = `${escapeHtml(D.name)} Presentations`;
+        const title = `${escapeHtml(disciplineTitle())} Presentations`;
         const event = (state.event || '').trim() ? escapeHtml(state.event) : '';
         const header = isShare
             ? `<div style="border-bottom: 2pt solid black; padding: 10px 0; display: flex; justify-content: space-between; font-size: 14pt;">
@@ -2596,7 +2635,7 @@
         const wxText = window.ClayWeather ? ClayWeather.summary(state.weather) : '';
         document.getElementById('p-weather').innerText = wxText;
         document.getElementById('p-weather-row').style.display = wxText ? '' : 'none';
-        document.getElementById('p-discipline').innerText = D.name;
+        document.getElementById('p-discipline').innerText = disciplineTitle();
         generateExportGrid('p-grid');
         document.getElementById('p-presentations').innerHTML = exportPresentationsHtml(false);
     }
@@ -2637,7 +2676,7 @@
         document.getElementById('cap-event').innerText = state.event || '';
         const capEv = document.getElementById('cap-event-row');
         if (capEv) capEv.style.display = (state.event || '').trim() ? '' : 'none';
-        document.getElementById('cap-discipline').innerText = D.name;
+        document.getElementById('cap-discipline').innerText = disciplineTitle();
         generateExportGrid('cap-grid');
         const presContainer = document.getElementById('capture-presentations');
         const presHtml = exportPresentationsHtml(true);
@@ -2657,7 +2696,7 @@
     async function shareOrDownload(files) {
         if (!files.length) return;
         if (navigator.share && navigator.canShare && navigator.canShare({ files })) {
-            try { await navigator.share({ files, title: `${D.name} Squad Leaderboard` }); }
+            try { await navigator.share({ files, title: `${disciplineTitle()} Squad Leaderboard` }); }
             catch (e) { if (e.name !== 'AbortError') throw e; }
             return;
         }
@@ -2933,14 +2972,14 @@
             : EXTENDABLE
             ? `<div class="space-y-1 min-w-0">
                  <label for="field-stand-count" class="${LABEL}">Number of ${ROUND_LABEL.toLowerCase()}s</label>
-                 <select id="field-stand-count" onchange="updateStandCount(this.value)" class="${FIELD}">
-                   ${Array.from({ length: MAX_EXTENDED - D.fixedStands.length + 1 }, (_, k) => {
-                       const n = D.fixedStands.length + k;
-                       const t = Array.from({ length: n }, (_, i) => fixedTemplate(i).targets).reduce((a, b) => a + b, 0);
-                       return `<option value="${n}">${n} ${ROUND_LABEL.toLowerCase()}s · ${t} targets</option>`;
-                   }).join('')}
+                 <select id="field-stand-count" onchange="updateStandCount(this.value)" class="${FIELD}"></select>
+               </div>${VARIANTS ? `
+               <div class="space-y-1 min-w-0">
+                 <label for="field-variant" class="${LABEL}">Format</label>
+                 <select id="field-variant" onchange="setVariant(this.value)" class="${FIELD}">
+                   ${VARIANTS.map(v => `<option value="${v.id}">${escapeHtml(v.label)}</option>`).join('')}
                  </select>
-               </div>`
+               </div>` : ''}`
             : `<div class="space-y-1 min-w-0">
                  <span class="${LABEL}">Format</span>
                  <div id="field-format" class="h-11 flex items-center bg-slate-100 border border-slate-300 rounded-lg px-2 text-sm font-semibold text-slate-700"></div>
@@ -3399,7 +3438,7 @@
         const groups = [];
         for (let p = 0; p < total;) {
             let size;
-            if (SINGLE_TARGETS) size = 1;
+            if (singleTargetsOn()) size = 1;
             else if (HAS_PRESENTATION_MAP) size = (formatMap[p] || 'single') !== 'single' ? 2 : 1;
             else if (stand.labels) size = isDouble(p) && isDouble(p + 1) ? 2 : 1;
             else size = stand.extraClay && p === total - 1 ? 1 : 2;
@@ -3629,8 +3668,20 @@
         const totalTargets = scheduledRoundTargets() + (OPTION ? 1 : 0);
         if (EXTENDABLE) {
             const sel = document.getElementById('field-stand-count');
+            // Options are rebuilt each render: the target count depends on the format (Double Rise = pairs).
+            sel.innerHTML = Array.from({ length: MAX_EXTENDED - D.fixedStands.length + 1 }, (_, k) => {
+                const n = D.fixedStands.length + k;
+                const t = Array.from({ length: n }, (_, i) => fixedTemplate(i).targets).reduce((a, b) => a + b, 0);
+                return `<option value="${n}">${n} ${ROUND_LABEL.toLowerCase()}s · ${t} targets</option>`;
+            }).join('');
             sel.value = String(state.stands.length);
             sel.disabled = !!state.isLocked;
+            const vSel = document.getElementById('field-variant');
+            if (vSel) {
+                vSel.value = variantId();
+                vSel.disabled = !!state.isLocked || state.shooters.some(sh => shooterHasScores(sh.id));
+                vSel.title = vSel.disabled && !state.isLocked ? 'The format can only be changed before any target is scored' : '';
+            }
         } else if (D.editable.standCount) {
             document.getElementById('field-stand-count').value = state.stands.length;
             const pairsSel = document.getElementById('field-default-pairs');
@@ -3855,9 +3906,11 @@
             // DTL: the peg this shooter stands on for this stand (shooter n starts on peg n, then moves
             // one peg right each stand; CPSA B7 1.00, 1.12). Points on the stand next to the kills.
             const shooterNo = state.shooters.findIndex(x => x.id === s.id);
-            const pegTag = PEG_ROTATION && shooterNo >= 0 && shooterNo < 5
-                ? `<span class="bg-slate-800 text-white text-[11px] px-1.5 py-0.5 rounded-full font-bold leading-none">Peg ${((shooterNo + state.activeIdx) % 5) + 1}</span>` : '';
-            const ptsHtml = BARREL_POINTS ? `<span class="text-xs not-italic font-bold text-slate-600 ml-1">${standPoints(s.id, st)} pts</span>` : '';
+            const pegTag = (PEG_ROTATION && shooterNo >= 0 && shooterNo < 5
+                ? `<span class="bg-slate-800 text-white text-[11px] px-1.5 py-0.5 rounded-full font-bold leading-none">Peg ${((shooterNo + state.activeIdx) % 5) + 1}</span>` : '')
+                + (variantId() === 'handicap'
+                    ? `<span class="border border-slate-400 text-slate-700 text-[11px] px-1.5 py-0.5 rounded-full font-bold leading-none" title="Handicap by Distance: firing mark for class ${escapeHtml(s.class || 'U')}">${HANDICAP_YARDS[s.class] || 21} yd</span>` : '');
+            const ptsHtml = barrelPointsOn() ? `<span class="text-xs not-italic font-bold text-slate-600 ml-1">${standPoints(s.id, st)} pts</span>` : '';
             const possible = total + (optionOnThisStand ? 1 : 0);
             const isShooting = s.id === activeShooterId;
             const row = document.createElement('div');
@@ -3898,12 +3951,12 @@
                 // Caption above each stack says what's being thrown: a pair number, the +1, or the STR/CSP format.
                 const caption = HAS_PRESENTATION_MAP
                     ? formatCaption[standFormatMap[shotIdxs[0]] || 'single']
-                    : (isExtra ? '+1 single' : (st.labels ? '' : (SINGLE_TARGETS ? `${shotIdxs[0] + 1}` : `${st.simPairs ? 'Sim pair' : 'Pair'} ${pairNo}`)));
+                    : (isExtra ? '+1 single' : (st.labels ? '' : (singleTargetsOn() ? `${shotIdxs[0] + 1}` : `${st.simPairs ? 'Sim pair' : 'Pair'} ${pairNo}`)));
                 // DTL: H = 1st-barrel kill, 2 = 2nd-barrel kill, M = lost.
-                const markOf = (idx) => hits[idx] === true && BARREL_POINTS && isSecondBarrel(s.id, st.id, idx) ? 2 : hits[idx];
+                const markOf = (idx) => hits[idx] === true && barrelPointsOn() && isSecondBarrel(s.id, st.id, idx) ? 2 : hits[idx];
                 const scoreBtn = (idx, val) => {
                     const selected = markOf(idx) === val;
-                    const what = val === 2 ? 'second barrel kill' : (val ? (BARREL_POINTS ? 'first barrel kill' : 'hit') : (BARREL_POINTS ? 'lost' : 'miss'));
+                    const what = val === 2 ? 'second barrel kill' : (val ? (barrelPointsOn() ? 'first barrel kill' : 'hit') : (barrelPointsOn() ? 'lost' : 'miss'));
                     return `<button onclick="toggleHit(${s.id},${st.id},${idx},${val},this)" aria-pressed="${selected}" aria-label="${escapeHtml(s.name)}, target ${idx + 1}, ${what}" class="${scoreBtnClass(selected, val !== false)}">${val === 2 ? '2' : (val ? 'H' : 'M')}</button>`;
                 };
                 const presentationBadges = shotIdxs.map(idx => {
@@ -3915,7 +3968,7 @@
                 return `<div class="${isExtra ? 'pair-stack pair-extra' : 'pair-stack'}${shotIdxs === currentGroup ? ` pair-current${pairChanged ? ' pair-grow' : ''}` : ''}" data-shots="${shotIdxs.length}" data-first="${shotIdxs[0]}" data-last="${shotIdxs[shotIdxs.length - 1]}" ${groupDone ? 'data-done' : ''} style="flex:${shotIdxs.length} 1 0; min-width:${shotIdxs.length * 40 + 8}px; --shots:${shotIdxs.length};">
                     ${caption ? `<div class="text-[11px] font-bold text-slate-700 text-center leading-none pt-0.5">${caption}</div>` : ''}
                     <div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, true)).join('')}</div>
-                    ${BARREL_POINTS ? `<div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, 2)).join('')}</div>` : ''}
+                    ${barrelPointsOn() ? `<div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, 2)).join('')}</div>` : ''}
                     <div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, false)).join('')}</div>
                     ${HAS_PRESENTATION_MAP ? `<div class="flex gap-1">${presentationBadges}</div>` : ''}
                     ${labels.some(Boolean) ? `<div class="flex gap-1 text-xs font-bold text-slate-600 text-center">${labels.map(l => `<div class="flex-1">${escapeHtml(l)}</div>`).join('')}</div>` : ''}
@@ -3934,7 +3987,7 @@
                     : h === false
                         ? mark('<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="2.75"/>', 'text-red-600')
                         : mark('<path d="M4 8h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>', 'text-slate-400');
-                const dots = groups.map(g => `<span class="inline-flex gap-0.5">${g.map(idx => dot(hits[idx], BARREL_POINTS && hits[idx] === true && isSecondBarrel(s.id, st.id, idx))).join('')}</span>`).join('')
+                const dots = groups.map(g => `<span class="inline-flex gap-0.5">${g.map(idx => dot(hits[idx], barrelPointsOn() && hits[idx] === true && isSecondBarrel(s.id, st.id, idx))).join('')}</span>`).join('')
                     + (optionOnThisStand ? `<span class="inline-flex gap-0.5 items-center">${dot(optionHit)}<span class="text-[11px] font-bold text-orange-700 ml-0.5">${escapeHtml(OPTION.label || 'OPT')}</span></span>` : '');
                 row.className = 'p-2.5';
                 row.innerHTML = `<button type="button" onclick="toggleShooterRow(${s.id})" aria-expanded="false" aria-label="${escapeHtml(s.name)}, ${count} of ${possible}. Show the scores" class="w-full text-left px-1 space-y-1.5">
@@ -4065,8 +4118,8 @@
                 totalAtt++;
             }
             const pct = totalAtt > 0 ? Math.round((totalH / totalAtt) * 100) : null;
-            return { ...sh, t: totalH, pts: BARREL_POINTS ? getShooterPoints(sh.id) : null, att: totalAtt, pct, isStraight: totalH === totalAtt && totalH > 0 };
-        }).sort((a, b) => (BARREL_POINTS ? b.pts - a.pts : 0) || b.t - a.t);
+            return { ...sh, t: totalH, pts: barrelPointsOn() ? getShooterPoints(sh.id) : null, att: totalAtt, pct, isStraight: totalH === totalAtt && totalH > 0 };
+        }).sort((a, b) => (barrelPointsOn() ? b.pts - a.pts : 0) || b.t - a.t);
         perf.forEach(sh => {
             lbHeader.innerHTML += `<th class="p-1.5 border-b border-l border-slate-200 text-center align-bottom"><div class="break-words leading-tight min-w-[56px]">${sh.isStraight ? '&#128293;<br>' : ''}${escapeHtml(sh.name)}</div></th>`;
         });
@@ -4080,7 +4133,7 @@
             perf.forEach(sh => {
                 const base = state.hits[sh.id]?.[stand.id]?.filter(h => h === true).length || 0;
                 const opt = getOptionHitForStand(sh.id, stand.id) === true ? 1 : 0;
-                const ptsCell = BARREL_POINTS && state.hits[sh.id]?.[stand.id]?.some(h => h !== null && h !== undefined)
+                const ptsCell = barrelPointsOn() && state.hits[sh.id]?.[stand.id]?.some(h => h !== null && h !== undefined)
                     ? `<div class="text-[11px] font-semibold text-slate-600 leading-none mt-0.5">${standPoints(sh.id, stand)} pts</div>` : '';
                 row += `<td class="p-2 text-center border-b border-l border-slate-200 font-black text-sm">${base + opt}${ptsCell}</td>`;
             });
@@ -4095,7 +4148,7 @@
         let fRow = `<tr class="bg-slate-600 text-white font-black"><td class="p-2 text-xs">Total<br><span class="text-[11px] text-slate-100 font-semibold">of ${scheduledClays}</span></td>`;
         perf.forEach(sh => {
             const pctHtml = sh.pct === null ? '' : `<div class="text-xs text-slate-100 font-semibold leading-none mt-0.5">${sh.pct}%</div>`;
-            const ptsHtml = BARREL_POINTS ? `<div class="text-xs text-orange-200 font-bold leading-none mt-0.5">${sh.pts} pts</div>` : '';
+            const ptsHtml = barrelPointsOn() ? `<div class="text-xs text-orange-200 font-bold leading-none mt-0.5">${sh.pts} pts</div>` : '';
             fRow += `<td class="p-2 text-center text-lg border-l border-slate-500">${sh.t}${ptsHtml}${pctHtml}</td>`;
         });
         f.innerHTML = fRow + '</tr>';
@@ -4189,6 +4242,7 @@
         getData() {
             const kindOf = (stand, formatMap, group) => {
                 if (group.length === 2) {
+                    if (pairsVariant()) return 'sim pair';
                     if (HAS_PRESENTATION_MAP) return formatMap[group[0]] === 'sim' ? 'sim pair' : 'report pair';
                     if (stand.labels) return 'double';
                     return stand.simPairs ? 'sim pair' : 'report pair';
@@ -4226,7 +4280,7 @@
                 };
             });
             return {
-                discipline: { id: D.id, name: D.name, code: D.code },
+                discipline: { id: D.id, name: disciplineTitle(), code: D.code },
                 standLabel: ROUND_LABEL,
                 optionLabel: OPTION ? (OPTION.label || 'OPT') : null,
                 ground: state.ground || '', event: state.event || '', date: state.date || '',
