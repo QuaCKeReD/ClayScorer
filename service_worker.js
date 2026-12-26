@@ -1,4 +1,4 @@
-const CACHE_NAME = 'clayscorer-v115';
+const CACHE_NAME = 'clayscorer-v118';
 
 // Same-origin assets: `cache.addAll` is all-or-nothing, but these are local files
 // we control, so a hard-fail here is the right behaviour.
@@ -9,6 +9,9 @@ const LOCAL_ASSETS = [
   './sportrap.html',
   './compak.html',
   './skeet.html',
+  './osk.html',
+  './dtl.html',
+  './abt.html',
   './users.html',
   './import.html',
   './manifest.json',

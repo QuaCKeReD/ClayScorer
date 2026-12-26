@@ -39,7 +39,8 @@ const SQUAD = [
   }, { ground, event, date, SQUAD });
   const scoreStand = (standId, patterns) => p.evaluate(({ standId, patterns }) => {
     const sh = JSON.parse(localStorage.getItem(window.DISCIPLINE.storageKey)).shooters;
-    patterns.forEach((pat, k) => { [...pat].forEach((c, i) => { if (c !== '.') toggleHit(sh[k].id, standId, i, c === 'H'); }); });
+    // H = hit, M = miss, 2 = 2nd-barrel kill (DTL), . = not shot
+    patterns.forEach((pat, k) => { [...pat].forEach((c, i) => { if (c !== '.') toggleHit(sh[k].id, standId, i, c === '2' ? 2 : c === 'H'); }); });
   }, { standId, patterns });
 
   // 1. Landing page
@@ -191,6 +192,20 @@ const SQUAD = [
   await scoreStand(1, ['HM.', 'HH', '']);
   await scrollTo('#option-status', 130);
   await shot('skeet');
+
+  // 9b. Olympic Skeet: station 4 doubles as "4D"
+  await fresh('osk.html');
+  await fillRound('Example Shooting Ground', 'Olympic Skeet Practice', '2026-11-08');
+  await scoreStand(1, ['HHH', 'HM', '']);
+  await scrollTo('#stand-nav-wrap', 70);
+  await shot('osk');
+
+  // 9c. Down The Line: pegs, 1st / 2nd barrel, points; the squad takes one target each in turn
+  await fresh('dtl.html');
+  await fillRound('Example Shooting Ground', 'DTL Club Shoot', '2026-11-08');
+  await scoreStand(1, ['H2', 'HM', 'H']);
+  await scrollTo('.shooting-row', 300);
+  await shot('dtl');
 
   // 10. Sign-in panel (signed out)
   await fresh('sporting.html');

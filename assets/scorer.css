@@ -76,11 +76,11 @@ input[type="date"]::-webkit-date-and-time-value { text-align: left; margin: 0; m
 .shooting-row { position: relative; z-index: 1; transform: scale(1.03); will-change: transform; background: #ffffff; border-radius: 10px; box-shadow: 0 6px 18px rgba(15, 23, 42, 0.18); }
 .shooting-row.shooting-grow { animation: lead-pulse 2s infinite, shooting-grow 0.25s ease-out; }
 @keyframes shooting-grow { from { transform: scale(1); } to { transform: scale(1.03); } }
-.pair-stack.pair-current { position: relative; z-index: 2; transform: scale(1.5); will-change: transform; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
+.pair-stack.pair-current { position: relative; z-index: 2; transform: translateX(var(--cur-shift, 0px)) scale(var(--cur-scale, 1.5)); will-change: transform; box-shadow: 0 6px 16px rgba(15, 23, 42, 0.28);
     /* 25% of the pair's width each side, so the bigger pair doesn't cover its neighbours. */
     margin-inline: calc((100% - 8px) / 6 * var(--shots, 2) * 0.25) !important; }
 .pair-stack.pair-current.pair-grow { animation: pair-grow 0.25s ease-out; }
-@keyframes pair-grow { from { transform: scale(1); } to { transform: scale(1.5); } }
+@keyframes pair-grow { from { transform: translateX(var(--cur-shift, 0px)) scale(1); } to { transform: translateX(var(--cur-shift, 0px)) scale(var(--cur-scale, 1.5)); } }
 /* Room above and below (and inside the scrolling strip) for the 50% bigger pair, only in the row
    that holds it. --cur-pad is a quarter of that pair's own height (set by render(), since Sportrap /
    Compak pairs carry trap letters and Skeet pairs labels) plus a little for its shadow. */

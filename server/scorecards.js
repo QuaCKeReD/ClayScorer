@@ -85,6 +85,7 @@ export class ScorecardError extends Error {
 const IMAGE_TYPES = new Set(['image/jpeg', 'image/png', 'image/webp', 'image/gif']);
 
 export async function readScorecards({ discipline, images }) {
+    if (!['sporting', 'sportrap', 'compak', 'skeet'].includes(discipline)) throw new ScorecardError(400, 'Scorecard photos can only be read for English Sporting, Sportrap, Compak and English Skeet');
     if (!Array.isArray(images) || !images.length) throw new ScorecardError(400, 'Add at least one photo');
     if (images.length > 12) throw new ScorecardError(400, 'At most 12 photos at a time');
     for (const img of images) {

@@ -37,7 +37,7 @@ const MAX_SCORECARD_BODY = 40 * 1024 * 1024;      // up to 12 downscaled photos
 const SCORECARD_READS_PER_HOUR = Number(process.env.SCORECARD_READS_PER_HOUR || 30);
 const PRESENTATION_WRITES_PER_HOUR = Number(process.env.PRESENTATION_WRITES_PER_HOUR || 30);
 const CLAY_TEXT_READS_PER_HOUR = Number(process.env.CLAY_TEXT_READS_PER_HOUR || 60);
-const DISCIPLINES = new Set(['sporting', 'sportrap', 'compak', 'skeet']);
+const DISCIPLINES = new Set(['sporting', 'sportrap', 'compak', 'skeet', 'osk', 'dtl', 'abt']);
 const USERNAME_RE = /^[a-z0-9._-]{3,32}$/i;
 const MIN_PASSWORD = 8;
 

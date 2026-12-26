@@ -24,7 +24,11 @@ const DISCIPLINES = [
   { id: 'sportrap', name: 'Sportrap', code: 'STR', event: 'Club Sportrap 25' },
   { id: 'compak', name: 'Compak Sporting', code: 'CSP', event: 'Compak Winter League' },
   { id: 'skeet', name: 'English Skeet', code: 'ESK', event: 'Skeet Monthly 25' },
+  { id: 'osk', name: 'Olympic Skeet', code: 'OSK', event: 'Olympic Skeet Practice' },
+  { id: 'dtl', name: 'Down The Line', code: 'DTL', event: 'DTL Club Shoot' },
+  { id: 'abt', name: 'Automatic Ball Trap', code: 'ABT', event: 'ABT Open 25' },
 ];
+const unitWord = (id) => ({ sporting: 'stands', skeet: 'stations', osk: 'stations', dtl: 'stands', abt: 'sets' }[id] || 'rounds');
 
 const META_POOL = [
   { presentation: 'Crosser', direction: ['LR'], distance: '20-30', starting: 'Mid', travelling: 'Level', clayFace: 'Belly', clayVisibility: 'Full' },
@@ -101,7 +105,8 @@ const META_POOL = [
       st().stands.forEach(stand => {
         const total = stand.targets + (stand.extraClay ? 1 : 0);
         shooters.forEach((sh, k) => {
-          for (let i = 0; i < total; i++) toggleHit(sh.id, stand.id, i, rnd() < SHOOTERS[k].rate);
+          // DTL: about a quarter of the kills are taken with the second barrel.
+          for (let i = 0; i < total; i++) { const hit = rnd() < SHOOTERS[k].rate; toggleHit(sh.id, stand.id, i, hit && window.DISCIPLINE.barrelPoints && rnd() < 0.25 ? 2 : hit); }
         });
       });
       // Skeet option target: taken on the station of the first miss
@@ -118,7 +123,8 @@ const META_POOL = [
         { id: 'w1', time: '09:45', conditions: 'Overcast', tempC: 8, windMph: 7, windDir: 'SW', gustMph: 14, source: 'manual' },
         { id: 'w2', time: '13:30', conditions: 'Showers', tempC: 10, windMph: 12, windDir: 'W', gustMph: 22, source: 'manual' }] });
       const fin = st();
-      return { stands: fin.stands.length, targets: fin.stands.reduce((a, s) => a + s.targets + (s.extraClay ? 1 : 0), 0), described };
+      return { stands: new Set(fin.stands.map(x => String(x.name ?? x.id).replace(/D$/, ''))).size,   // OSK's 4D is station 4 again
+         targets: fin.stands.reduce((a, s) => a + s.targets + (s.extraClay ? 1 : 0), 0), described };
     }, { d, SHOOTERS, META_POOL });
 
     // PDF output
@@ -176,7 +182,7 @@ const META_POOL = [
   const toPdf = async (html, path) => { await page.setContent(css + html, { waitUntil: 'load' }); await page.pdf({ path, format: 'A4', landscape: true, printBackground: true, margin: { top: '12mm', bottom: '12mm', left: '12mm', right: '12mm' } }); };
 
   for (const r of results) r.printPages = (await PDFDocument.load(fs.readFileSync(`${OUT}/${r.id}-print.pdf`))).getPageCount();
-  const rows = results.map(r => `<tr><td><span class="code">${r.code}</span> ${r.name}</td><td>${r.summary.stands} ${r.id === 'skeet' ? 'stations' : r.id === 'sporting' ? 'stands' : 'rounds'} · ${r.summary.targets}${r.id === 'skeet' ? ' + option' : ''} targets</td><td>${SHOOTERS.length}</td><td>${r.summary.described || '—'}</td><td>${r.pngs.length} image${r.pngs.length > 1 ? 's' : ''} + ${r.printPages}-page PDF</td></tr>`).join('');
+  const rows = results.map(r => `<tr><td><span class="code">${r.code}</span> ${r.name}</td><td>${r.summary.stands} ${unitWord(r.id)} · ${r.summary.targets}${r.id === 'skeet' ? ' + option' : ''} targets</td><td>${SHOOTERS.length}</td><td>${r.summary.described || '—'}</td><td>${r.pngs.length} image${r.pngs.length > 1 ? 's' : ''} + ${r.printPages}-page PDF</td></tr>`).join('');
   await toPdf(`<div class="code">CLAYSCORER PRO</div><h1>Example outputs — all disciplines</h1>
     <div class="bar"></div>
     <p>This document shows the two outputs the app produces for a completed round, for every discipline, using one fully scored example round each:</p>
@@ -194,7 +200,7 @@ const META_POOL = [
     const imgs = r.pngs.map((f, k) => `<figure class="${k ? 'newpage' : ''}"><div class="imgcap">${k === 0 ? 'Scorecard image' : `${r.name} — presentations image`} — ${f.split('/').pop()}</div><img src="data:image/png;base64,${fs.readFileSync(f).toString('base64')}"></figure>`).join('');
     const path = `${OUT}/${String(i + 1).padStart(2, '0')}-${r.id}-images.pdf`;
     await toPdf(`<div class="code">${r.code}</div><h2>${r.name} — scorecard image output</h2>
-      <div class="muted small">Example Shooting Ground · ${r.event} · ${r.summary.stands} ${r.id === 'sporting' ? 'stands' : r.id === 'skeet' ? 'stations' : 'rounds'}, ${r.summary.targets} targets · ${SHOOTERS.length} shooters. The print / PDF output (${r.printPages} page${r.printPages > 1 ? 's' : ''}) follows.</div>
+      <div class="muted small">Example Shooting Ground · ${r.event} · ${r.summary.stands} ${unitWord(r.id)}, ${r.summary.targets} targets · ${SHOOTERS.length} shooters. The print / PDF output (${r.printPages} page${r.printPages > 1 ? 's' : ''}) follows.</div>
       <div class="bar"></div>${imgs}`, path);
     parts.push(path, `${OUT}/${r.id}-print.pdf`);
   }

@@ -1,6 +1,6 @@
 # ClayScorer Pro — User Guide
 
-ClayScorer Pro scores CPSA clay shooting rounds on your phone, tablet or computer. It covers four disciplines:
+ClayScorer Pro scores CPSA clay shooting rounds on your phone, tablet or computer. It covers seven disciplines:
 
 | Code | Discipline | Layout |
 |---|---|---|
@@ -8,6 +8,9 @@ ClayScorer Pro scores CPSA clay shooting rounds on your phone, tablet or compute
 | **STR** | Sportrap | 5 rounds × 5 targets = 25 |
 | **CSP** | Compak Sporting | 5 rounds × 5 targets = 25 |
 | **ESK** | English Skeet | 7 stations, the standard CPSA sequence (H / L / H+L / L+H) plus the option target |
+| **OSK** | Olympic Skeet | 8 stations, the ISSF 25-target sequence, no option target |
+| **DTL** | Down The Line | 5 stands × 5 targets = 25, with pegs, 1st / 2nd barrel kills and points |
+| **ABT** | Automatic Ball Trap | 5 sets × 5 targets = 25 |
 
 Screenshots are from an iPhone. Names and grounds in them are made up. For what the printed and shared scorecards look like for every discipline, see [example-outputs.pdf](example-outputs.pdf).
 
@@ -29,11 +32,11 @@ Screenshots are from an iPhone. Names and grounds in them are made up. For what 
 
 ## 1. Getting started
 
-<img src="guide/home.png" width="300" alt="Home page with the four discipline tiles">
+<img src="guide/home.png" width="300" alt="Home page with the discipline tiles">
 
 Open the app's web address and pick a discipline. Each discipline keeps its own rounds, so a Sporting round and a Skeet round never get mixed up.
 
-The Sportrap and Compak tiles also give a short summary of the layout and rules (from the CPSA and FITASC rule books; check the current rules for competitions). If a discipline has a round in progress, its tile shows **Continue: …** with the ground or event and how many targets have been scored.
+The Sportrap, Compak, Olympic Skeet, DTL and ABT tiles also give a short summary of the layout and rules (from the CPSA, FITASC and ISSF rule books; check the current rules for competitions). If a discipline has a round in progress, its tile shows **Continue: …** with the ground or event and how many targets have been scored.
 
 **Install it on your phone** so it opens full screen like an app:
 
@@ -83,11 +86,11 @@ Everything saves automatically; there's no Save button.
 Save the people you shoot with regularly so you don't have to type their details every time.
 
 - **Save a shooter:** tap the ☆ on their row in the squad. A filled gold star means they're saved. A half star means their details in this round differ from the saved ones; tap it to update the saved copy.
-- **Classes are per discipline.** CPSA classifications are separate for Sporting, Sportrap, Compak and Skeet, so each regular has four classes (ESP, STR, CSP, ESK). Adding a regular to a round uses their class for that page's discipline. Saving with the ☆ only updates the class for the discipline you're on, so a Skeet round never changes their Sporting class. A class you haven't set yet is U.
+- **Classes are per discipline.** CPSA classifications are separate for each discipline, so each regular has a class for each one (ESP, STR, CSP, ESK, OSK, DTL, ABT). Adding a regular to a round uses their class for that page's discipline. Saving with the ☆ only updates the class for the discipline you're on, so a Skeet round never changes their Sporting class. A class you haven't set yet is U.
 - **Add a regular to a round:** pick them from **+ Add a regular shooter…** above the squad. Their name, CPSA no., class, gun and cartridges are filled in. They take the place of an untouched placeholder shooter ("Shooter 1" with no details or scores) if there is one; otherwise they're added as a new shooter. Anyone already in the squad is greyed out in the list.
 - **Turn an existing shooter into a regular:** tap the person-with-tick icon at the start of their second line and pick a regular. Their name, CPSA no., class, gun and cartridges change to the regular's, and **all their scores stay with them**. This is handy when someone was scored as "Shooter 2" or under a nickname.
 - **Edit or delete regulars:** tap **Regulars**. Each regular has a name, CPSA no., a class for each discipline (the current page's is highlighted in orange), and an optional gun and cartridges. Changes there don't alter rounds you've already set up. Regulars are listed alphabetically there and in the dropdown.
-- **Shared across disciplines:** the same list appears on all four discipline pages. When you're signed in it's also saved to your account and appears on your other devices. If you edit the list on two devices before they sync, the most recent edit wins.
+- **Shared across disciplines:** the same list appears on every discipline page. When you're signed in it's also saved to your account and appears on your other devices. If you edit the list on two devices before they sync, the most recent edit wins.
 
 <img src="guide/regulars-squad.png" width="300" alt="Squad with the regular shooters list and stars">
 
@@ -167,6 +170,45 @@ Each box is labelled with what is thrown: **H** high house, **L** low house, **H
 - **used on station N:** already shot.
 
 A shooter who is straight after 24 targets takes the option on station 7.
+
+### Olympic Skeet (OSK)
+
+<img src="guide/osk.png" width="300" alt="Olympic Skeet scoring">
+
+The ISSF version of skeet: the seven English Skeet stations plus **station 8**, midway between the houses. The gun must be down (not mounted) until the target appears, which can come up to 3 seconds after the call. One shot per target and **no option target**: 25 targets a round.
+
+The boxes are labelled like English Skeet (**H**, **L**, **H+L**, **L+H**). The sequence is:
+
+| Station | Targets |
+|---|---|
+| 1, 2, 3 | High single, then a double (high first) |
+| 4 | High single, low single |
+| 5, 6 | Low single, then a double (low first) |
+| 7 | A double (low first) |
+| **4D** | Back to station 4 for two doubles: high first, then low first |
+| 8 | High single, low single |
+
+Station 4 is shot twice, so its doubles have their own button, **4D**, between 7 and 8. **Next** follows the shooting order.
+
+### Down The Line (DTL)
+
+<img src="guide/dtl.png" width="300" alt="Down The Line scoring with pegs, barrels and points">
+
+One trap in a trap house, with five pegs in a line behind it (CPSA Booklet 7). Targets go 45–50 m, up to 22° either side of straight away.
+
+- **Squad and pegs.** Up to 5 shooters. Shooter 1 starts on peg 1, shooter 2 on peg 2, and so on. Each row shows that shooter's **Peg** for the stand you're on.
+- **One target each in turn.** The squad shoots one target each, in order, until everyone has five from that peg. The **Shooting** highlight moves to the next shooter after every target.
+- **Changing pegs.** After five targets each, everyone moves one peg to the right, and peg 5 walks round to peg 1. That is the next stand (2–5), and the peg tags update.
+- **Two shots per target.** Each box has three buttons: **H** for a first-barrel kill (3 points), **2** for a second-barrel kill (2 points), **M** for a lost target (0). Each row shows kills and points, e.g. *4/5 · 11 pts*.
+- **Points decide it.** The leaderboard, scorecard, PDF and CSV show kills and points, and shooters are ranked on points (75 a round), then kills. On the scorecard a second-barrel kill is a lighter green cell marked **2**.
+
+### Automatic Ball Trap (ABT)
+
+One trap that keeps changing angle (30–45° either side) and height, so targets are random and faster than DTL. Five stations in a line 15 m behind the trap house (CPSA Booklet 7, section 9).
+
+- **Squads of up to 6.** Each shooter takes one target, then moves on to the next station; a sixth shooter waits behind station 1. The **Shooting** highlight moves to the next shooter after every target.
+- **Sets.** The 25 targets are scored in five **sets** of five (one lap of the stations each).
+- **Two shots per target, one point per kill** with either barrel, so it's simply **H** or **M**.
 
 ---
 
@@ -301,7 +343,7 @@ A round's identity is its **ground + date + event**. If you change any of these,
 
 ### Importing scorecard photos
 
-Paper scorecards can be turned into a round. Open **Import scorecard photos** from the home page. You need to be signed in, and the server's administrator has to have set the feature up.
+Paper scorecards can be turned into a round. Open **Import scorecard photos** from the home page. You need to be signed in, and the server's administrator has to have set the feature up. It reads English Sporting, Sportrap, Compak and English Skeet cards; Olympic Skeet, DTL and ABT rounds are entered by hand.
 
 <img src="guide/import-photos.png" width="300" alt="Choosing the discipline and adding scorecard photos">
 

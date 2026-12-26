@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (folded rows: / and O)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (OSK, DTL, ABT)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -36,6 +36,17 @@
     const HAS_PRESENTATION_MAP = D.id === 'compak' || D.id === 'sportrap';
     const ROTATE = !HAS_PRESENTATION_MAP && D.showFirstUpRotation !== false;
     const ROUND_LABEL = HAS_PRESENTATION_MAP ? 'Round' : D.standLabel;
+    // Trap disciplines (DTL, ABT): every target is a single, and the squad takes one target each in
+    // turn (singleTargets + alternateShots). DTL also moves each shooter one peg right per stand
+    // (pegRotation, CPSA B7 1.12) and scores 3 points for a 1st-barrel kill, 2 for a 2nd (barrelPoints,
+    // B7 1.19–1.21). Fixed stands may carry a display `name` (Olympic Skeet shoots station 4 twice).
+    const SINGLE_TARGETS = !!D.singleTargets;
+    const ALTERNATE_SHOTS = !!D.alternateShots;
+    const PEG_ROTATION = !!D.pegRotation;
+    const BARREL_POINTS = !!D.barrelPoints;
+    const standName = (st) => st?.name ?? st?.id;
+    // Scorecard photo import reads the original four disciplines only (DTL needs 1st/2nd barrel marks).
+    const PHOTO_IMPORT = ['sporting', 'sportrap', 'compak', 'skeet'].includes(D.id);
     const PHYSICAL_STAND_LABEL = 'Stand';
     const STAND_ROTATION_DEFAULT_VERSION = 1;
     const SPORTRAP_STAND_FORMAT_DEFAULT_VERSION = 1;
@@ -1026,7 +1037,7 @@
     };
     const sameName = (a, b) => String(a || '').trim().toLowerCase() === String(b || '').trim().toLowerCase();
     const regularFields = (s) => ({ name: String(s.name || '').trim(), cpsa: s.cpsa || '', class: s.class || 'U', gun: s.gun || '', cartridges: s.cartridges || '' });
-    const CLASS_DISCIPLINES = [['sporting', 'ESP'], ['sportrap', 'STR'], ['compak', 'CSP'], ['skeet', 'ESK']];
+    const CLASS_DISCIPLINES = [['sporting', 'ESP'], ['sportrap', 'STR'], ['compak', 'CSP'], ['skeet', 'ESK'], ['osk', 'OSK'], ['dtl', 'DTL'], ['abt', 'ABT']];
     // A regular's class for one discipline (this page's by default).
     const regularClass = (reg, disc = D.id) => {
         const c = reg?.classes?.[disc] || reg?.class;
@@ -1131,7 +1142,7 @@
                             <input type="text" value="${escapeHtml(r.cpsa || '')}" maxlength="8" placeholder="CPSA no." aria-label="CPSA no." onchange="updateRegular('${r.id}', 'cpsa', this.value)" class="bg-white border border-slate-400 rounded-md px-2 py-1.5 text-sm w-24 flex-shrink-0">
                             <button type="button" onclick="deleteRegular('${r.id}')" class="text-red-500 flex-shrink-0 w-8 h-8 flex items-center justify-center" aria-label="Delete ${escapeHtml(r.name || 'regular')}" title="Delete"><i data-lucide="trash-2" class="w-4 h-4"></i></button>
                         </div>
-                        <div class="grid grid-cols-4 gap-2">${CLASS_DISCIPLINES.map(([id, code]) => `<label class="flex items-center gap-1 min-w-0 text-xs font-bold ${id === D.id ? 'text-orange-700' : 'text-slate-600'}" title="CPSA class for ${code}">
+                        <div class="grid grid-cols-3 min-[400px]:grid-cols-4 gap-2">${CLASS_DISCIPLINES.map(([id, code]) => `<label class="flex items-center gap-1 min-w-0 text-xs font-bold ${id === D.id ? 'text-orange-700' : 'text-slate-600'}" title="CPSA class for ${code}">
                             <span class="flex-shrink-0">${code}</span>
                             <select onchange="updateRegular('${r.id}', 'class:${id}', this.value)" aria-label="${code} class" class="bg-white border ${id === D.id ? 'border-orange-400' : 'border-slate-400'} rounded-md px-1 py-1.5 text-sm font-semibold text-slate-900 w-full min-w-0">${CLASSES.map(c => `<option ${regularClass(r, id) === c ? 'selected' : ''}>${c}</option>`).join('')}</select>
                         </label>`).join('')}</div>
@@ -1259,10 +1270,13 @@
             render();
             return;
         }
-        history = { hits: JSON.parse(JSON.stringify(state.hits)), optionHits: JSON.parse(JSON.stringify(state.optionHits || {})) };
+        history = { hits: JSON.parse(JSON.stringify(state.hits)), optionHits: JSON.parse(JSON.stringify(state.optionHits || {})), secondBarrel: JSON.parse(JSON.stringify(state.secondBarrel || {})) };
         const arr = ensureHitsArray(shId, stand);
-        const curr = arr[idx];
-        arr[idx] = (curr === val) ? null : val;
+        // val: true = hit (1st barrel on DTL), 2 = 2nd-barrel kill (DTL), false = miss. Same again clears.
+        const curr = arr[idx] === true && BARREL_POINTS && isSecondBarrel(shId, stId, idx) ? 2 : arr[idx];
+        const next = curr === val ? null : val;
+        arr[idx] = next === null ? null : next !== false;
+        if (BARREL_POINTS) setSecondBarrel(shId, stId, idx, next === 2);
         lastTap = { shId, stId, idx };
         if (stack && pickedGroup && pickedGroup.stId === stId && pickedGroup.shId === shId) {
             const first = Number(stack.dataset.first), last = Number(stack.dataset.last);
@@ -1309,6 +1323,8 @@
         if (history.hits) {
             state.hits = history.hits;
             state.optionHits = history.optionHits || {};
+            if (history.secondBarrel && Object.keys(history.secondBarrel).length) state.secondBarrel = history.secondBarrel;
+            else delete state.secondBarrel;
         } else {
             state.hits = history;
         }
@@ -1822,6 +1838,29 @@
         toastTimer = setTimeout(() => { el.className = 'toast hidden'; }, 5000);
     }
 
+    // DTL second-barrel kills: state.secondBarrel[shId][stId] = sorted target indices (stored only
+    // when set). The target itself is a hit (true) in state.hits, so every hit count still works.
+    const isSecondBarrel = (shId, stId, idx) => !!state.secondBarrel?.[shId]?.[stId]?.includes(idx);
+    function setSecondBarrel(shId, stId, idx, on) {
+        const list = (state.secondBarrel?.[shId]?.[stId] || []).filter(i => i !== idx);
+        if (on) list.push(idx);
+        list.sort((a, b) => a - b);
+        if (!state.secondBarrel) state.secondBarrel = {};
+        if (!state.secondBarrel[shId]) state.secondBarrel[shId] = {};
+        if (list.length) state.secondBarrel[shId][stId] = list;
+        else delete state.secondBarrel[shId][stId];
+        if (!Object.keys(state.secondBarrel[shId]).length) delete state.secondBarrel[shId];
+        if (!Object.keys(state.secondBarrel).length) delete state.secondBarrel;
+    }
+    // Points on one stand / the round: 3 per 1st-barrel kill, 2 per 2nd-barrel kill (DTL only).
+    function standPoints(shId, st) {
+        const hits = state.hits[shId]?.[st.id] || [];
+        let pts = 0;
+        hits.forEach((h, idx) => { if (h === true) pts += isSecondBarrel(shId, st.id, idx) ? 2 : 3; });
+        return pts;
+    }
+    const getShooterPoints = (shId) => state.stands.reduce((t, st) => t + standPoints(shId, st), 0);
+
     function getShooterTotal(shId) {
         let t = 0;
         state.stands.forEach(st => {
@@ -1832,7 +1871,8 @@
     }
     // Every output (scorecard grid, CSV, Presentation) lists shooters by total, highest first;
     // ties keep the squad's shooting order.
-    const shootersByTotal = () => state.shooters.slice().sort((a, b) => getShooterTotal(b.id) - getShooterTotal(a.id));
+    // DTL ranks by points (then kills).
+    const shootersByTotal = () => state.shooters.slice().sort((a, b) => (BARREL_POINTS ? getShooterPoints(b.id) - getShooterPoints(a.id) : 0) || getShooterTotal(b.id) - getShooterTotal(a.id));
 
     window.deleteCurrentRound = async () => {
         const key = state._roundKey || (isNamedRound(state) ? roundKey(state) : null);
@@ -1940,13 +1980,13 @@
         const byTotal = shootersByTotal();
         // Totals block (shooters by total, as in every output): per-shooter, per-stand hits + grand total
         csv += `Shooter,CPSA,Class,`;
-        csv += state.stands.map(s => `${abbr}${s.id}${s.extraClay ? '+1' : ''}`).join(',') + ',Total\n';
+        csv += state.stands.map(s => `${abbr}${standName(s)}${s.extraClay ? '+1' : ''}`).join(',') + `,Total${BARREL_POINTS ? ',Points' : ''}\n`;
         byTotal.forEach(s => {
             const perStand = state.stands.map(st => {
                 const base = state.hits[s.id]?.[st.id]?.filter(h => h === true).length || 0;
                 return base + (getOptionHitForStand(s.id, st.id) === true ? 1 : 0);
             });
-            csv += `${q(s.name)},${q(s.cpsa)},${q(s.class)},${perStand.join(',')},${getShooterTotal(s.id)}\n`;
+            csv += `${q(s.name)},${q(s.cpsa)},${q(s.class)},${perStand.join(',')},${getShooterTotal(s.id)}${BARREL_POINTS ? `,${getShooterPoints(s.id)}` : ''}\n`;
         });
         // Details block: per-target H (hit) / M (miss) / . (not shot). Lets importCSV
         // reconstruct the exact hit arrays instead of falling back to "N hits at front".
@@ -1955,7 +1995,8 @@
             state.stands.forEach(st => {
                 const arr = state.hits[s.id]?.[st.id];
                 if (!arr || !arr.length) return;
-                const shots = arr.map(h => h === true ? 'H' : h === false ? 'M' : '.').join('');
+                // H = hit (1st barrel on DTL), 2 = 2nd-barrel kill (DTL), M = miss, . = not shot.
+                const shots = arr.map((h, idx) => h === true ? (BARREL_POINTS && isSecondBarrel(s.id, st.id, idx) ? '2' : 'H') : h === false ? 'M' : '.').join('');
                 csv += `${q(s.name)},${st.id},${shots}\n`;
             });
         });
@@ -2040,7 +2081,9 @@
         const totalsHeader = csvParseLine(lines[i++]);
         if (totalsHeader[0] !== 'Shooter') throw new Error('malformed totals header');
         const standCols = [];
-        for (let c = 3; c < totalsHeader.length - 1; c++) {
+        // Stand columns run up to "Total" (DTL adds a "Points" column after it).
+        const totalCol = totalsHeader.lastIndexOf('Total') > 2 ? totalsHeader.lastIndexOf('Total') : totalsHeader.length - 1;
+        for (let c = 3; c < totalCol; c++) {
             const m = String(totalsHeader[c]).match(/^[A-Z]{1,3}(\d+)(\+1)?$/);
             standCols.push(m ? { id: parseInt(m[1], 10), extraClay: !!m[2] } : { id: c - 2, extraClay: false });
         }
@@ -2166,8 +2209,13 @@
                 const detail = parsed.details[srcName]?.[st.id];
                 let arr;
                 if (detail) {
-                    arr = detail.split('').slice(0, total).map(c => c === 'H' ? true : c === 'M' ? false : null);
+                    arr = detail.split('').slice(0, total).map(c => c === 'H' || c === '2' ? true : c === 'M' ? false : null);
                     while (arr.length < total) arr.push(null);
+                    if (BARREL_POINTS) detail.split('').slice(0, total).forEach((c, k) => {
+                        if (c !== '2') return;
+                        const sb = importedState.secondBarrel || (importedState.secondBarrel = {});
+                        ((sb[sh.id] || (sb[sh.id] = {}))[st.id] || (sb[sh.id][st.id] = [])).push(k);
+                    });
                 } else {
                     const hitCount = Math.min(parsed.totals[srcName]?.[stIdx] || 0, total);
                     arr = Array.from({ length: total }, (_, k) => k < hitCount ? true : false);
@@ -2418,7 +2466,7 @@
         state.stands.forEach(st => {
             const total = standTargets(st);
             const pairCount = Math.ceil(total / 2);
-            h += `<th colspan="${pairCount}" style="vertical-align:middle; height:${headH}; ${standHeaderBorder}"><div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 0;"><div style="font-weight:900;">${many ? '' : `${abbr} `}${st.id}${st.extraClay ? '+1' : ''}</div>${st.simPairs ? `<div style="font-size:0.75em; font-weight:700;">SIM</div>` : ''}</div></th>`;
+            h += `<th colspan="${pairCount}" style="vertical-align:middle; height:${headH}; ${standHeaderBorder}"><div style="display:flex; flex-direction:column; align-items:center; justify-content:center; padding:2px 0;"><div style="font-weight:900;">${many ? '' : `${abbr} `}${standName(st)}${st.extraClay ? '+1' : ''}</div>${st.simPairs ? `<div style="font-size:0.75em; font-weight:700;">SIM</div>` : ''}</div></th>`;
         });
         if (OPTION) {
             h += `<th style="vertical-align:middle; border-left:${blockBorder} !important; border-right:${blockBorder} !important; ${headerBottomBorder}" rowspan="2"><div class="cell-center">${escapeHtml(OPTION.label || 'OPT')}</div></th>`;
@@ -2447,6 +2495,7 @@
                     const d = (idx) => {
                         if (idx >= total) return { m: '', bg: 'transparent' };
                         // Colour only: green = hit, red = miss.
+                        if (hits[idx] === true && BARREL_POINTS && isSecondBarrel(s.id, st.id, idx)) return { m: '2', bg: '#bbf7d0' };
                         if (hits[idx] === true) return { m: '', bg: hitBg };
                         if (hits[idx] === false) return { m: '', bg: missBg };
                         return { m: '', bg: 'transparent' };
@@ -2463,7 +2512,7 @@
                 const optStand = opt?.standId ? `${abbr} ${opt.standId}` : '';
                 r1 += `<td style="background:${optBg}; vertical-align:middle; border-left:${blockBorder} !important; border-right:${blockBorder} !important; ${shooterBorder} ${shooterBottomBorder}" rowspan="2">${optionCell(optMark, optStand)}</td>`;
             }
-            r1 += `<td style="font-weight:bold; font-size:16pt; vertical-align:middle; background:#fafafa; border-left:${blockBorder} !important; ${shooterBorder} ${shooterBottomBorder}" rowspan="2"><div class="cell-center">${s.t}</div></td></tr>`;
+            r1 += `<td style="font-weight:bold; font-size:16pt; vertical-align:middle; background:#fafafa; border-left:${blockBorder} !important; ${shooterBorder} ${shooterBottomBorder}" rowspan="2"><div class="cell-center" style="flex-direction:column;"><span>${s.t}</span>${BARREL_POINTS ? `<span style="font-size:9pt; font-weight:700;">${getShooterPoints(s.id)} pts</span>` : ''}</div></td></tr>`;
             grid.innerHTML += r1 + r2 + '</tr>';
         });
     }
@@ -3186,7 +3235,7 @@
                         <button onclick="closeHeaderMenus(); newRound()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900">+ New round</button>
                     </div>
                 </div>
-                ${!state.isLocked && !state.shooters.some(sh => shooterHasScores(sh.id)) ? `<div class="flex justify-end mt-1.5">
+                ${PHOTO_IMPORT && !state.isLocked && !state.shooters.some(sh => shooterHasScores(sh.id)) ? `<div class="flex justify-end mt-1.5">
                     <a href="import.html?discipline=${D.id}&into=1" class="${BTN_SMALL} bg-white text-slate-700 border-slate-300 inline-flex items-center gap-1"><i data-lucide="camera" class="w-3.5 h-3.5"></i> Import photos into this round</a>
                 </div>` : ''}
                 ${emptyHint}
@@ -3316,7 +3365,8 @@
         const groups = [];
         for (let p = 0; p < total;) {
             let size;
-            if (HAS_PRESENTATION_MAP) size = (formatMap[p] || 'single') !== 'single' ? 2 : 1;
+            if (SINGLE_TARGETS) size = 1;
+            else if (HAS_PRESENTATION_MAP) size = (formatMap[p] || 'single') !== 'single' ? 2 : 1;
             else if (stand.labels) size = isDouble(p) && isDouble(p + 1) ? 2 : 1;
             else size = stand.extraClay && p === total - 1 ? 1 : 2;
             size = Math.min(size, total - p);
@@ -3552,7 +3602,7 @@
         }
         const anyShot = sTotalShot > 0;
         const intoLink = document.getElementById('import-into-link');
-        if (intoLink) intoLink.classList.toggle('hidden', anyShot || !!state.isLocked || state.shooters.some(sh => shooterHasScores(sh.id)));
+        if (intoLink) intoLink.classList.toggle('hidden', !PHOTO_IMPORT || anyShot || !!state.isLocked || state.shooters.some(sh => shooterHasScores(sh.id)));
         const setupPanel = document.getElementById('setup-panel');
         if (anyShot !== lastAnyShot) {
             setupPanel.open = !anyShot;
@@ -3648,12 +3698,12 @@
             btn.className = `stand-nav-btn flex-shrink-0 w-12 h-12 flex items-center justify-center rounded-xl font-black text-sm border-2 transition-all ${isActive ? 'bg-orange-500 border-orange-500 text-white shadow-lg' : (progress === 'done' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-400 text-slate-800')}`;
             btn.setAttribute('role', 'tab');
             btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
-            btn.setAttribute('aria-label', `${ROUND_LABEL} ${s.id}, ${progress === 'done' ? 'complete' : (progress === 'partial' ? 'in progress' : 'not started')}`);
+            btn.setAttribute('aria-label', `${ROUND_LABEL} ${standName(s)}, ${progress === 'done' ? 'complete' : (progress === 'partial' ? 'in progress' : 'not started')}`);
             // Squad hit rate so far on this stand, under the number.
             let navHits = 0, navShot = 0;
             state.shooters.forEach(sh => { const x = shooterStandStats(sh.id, s); navHits += x.hits; navShot += x.shot; });
             const navPct = navShot ? Math.round(navHits / navShot * 100) : null;
-            btn.innerHTML = `<span class="flex flex-col items-center leading-none"><span>${HAS_PRESENTATION_MAP ? `R${s.id}` : s.id}</span>${navPct === null ? '' : `<span class="text-[11px] font-bold mt-0.5 ${isActive ? 'text-orange-50' : (progress === 'done' ? 'text-emerald-700' : 'text-slate-600')}">${navPct}%</span>`}</span>${progress !== 'empty' ? `<span class="stand-nav-mark stand-nav-${progress}"></span>` : ''}`;
+            btn.innerHTML = `<span class="flex flex-col items-center leading-none"><span>${HAS_PRESENTATION_MAP ? `R${s.id}` : standName(s)}</span>${navPct === null ? '' : `<span class="text-[11px] font-bold mt-0.5 ${isActive ? 'text-orange-50' : (progress === 'done' ? 'text-emerald-700' : 'text-slate-600')}">${navPct}%</span>`}</span>${progress !== 'empty' ? `<span class="stand-nav-mark stand-nav-${progress}"></span>` : ''}`;
             if (navPct !== null) btn.setAttribute('aria-label', `${btn.getAttribute('aria-label')}, squad ${navPct}% so far`);
             btn.onclick = () => { if (!state.isLocked) { state.activeIdx = i; centreShooterNext = true; render(); save(); } };
             navDiv.appendChild(btn);
@@ -3693,7 +3743,7 @@
         }
 
         // Active header
-        document.getElementById('active-stand-title').innerText = `${ROUND_LABEL} ${st.id}`;
+        document.getElementById('active-stand-title').innerText = `${ROUND_LABEL} ${standName(st)}`;
         const total = standTargets(st);
         const optionAvailableHere = OPTION && state.shooters.some(sh => getOptionStandId(sh.id) === st.id);
         document.getElementById('active-stand-targets').innerText = `${total} target${total !== 1 ? 's' : ''}${st.extraClay ? ' incl. +1' : ''}${optionAvailableHere ? ` + ${OPTION.label || 'OPT'}` : ''}`;
@@ -3739,7 +3789,15 @@
         sArea.innerHTML = '';
         const visibleShooters = Array.from({ length: n }, (_, i) => state.shooters[(i + leadIdx) % n]);
         // "Shooting" = first shooter in order who hasn't finished this stand; none once everyone's done.
-        const activeShooterId = visibleShooters.find(sh => !shooterStandStats(sh.id, st).completed)?.id ?? null;
+        // Trap (alternateShots): one target each in turn, so the shooter who's up is the first in
+        // squad order with the fewest shots on this stand. Otherwise each shooter finishes the stand.
+        const activeShooterId = (() => {
+            const open = visibleShooters.filter(sh => !shooterStandStats(sh.id, st).completed);
+            if (!open.length) return null;
+            if (!ALTERNATE_SHOTS) return open[0].id;
+            const fewest = Math.min(...open.map(sh => shooterStandStats(sh.id, st).shot));
+            return open.find(sh => shooterStandStats(sh.id, st).shot === fewest).id;
+        })();
         const shootingKey = activeShooterId === null ? null : `${st.id}:${activeShooterId}`;
         const shooterChanged = shootingKey !== lastShootingKey;
         lastShootingKey = shootingKey;
@@ -3756,6 +3814,12 @@
             const optionOnThisStand = OPTION && optionStandId === st.id;
             const optionHit = optionOnThisStand ? getOptionHit(s.id) : null;
             const count = hits.filter(h => h === true).length + (optionHit === true ? 1 : 0);
+            // DTL: the peg this shooter stands on for this stand (shooter n starts on peg n, then moves
+            // one peg right each stand; CPSA B7 1.00, 1.12). Points on the stand next to the kills.
+            const shooterNo = state.shooters.findIndex(x => x.id === s.id);
+            const pegTag = PEG_ROTATION && shooterNo >= 0 && shooterNo < 5
+                ? `<span class="bg-slate-800 text-white text-[11px] px-1.5 py-0.5 rounded-full font-bold leading-none">Peg ${((shooterNo + state.activeIdx) % 5) + 1}</span>` : '';
+            const ptsHtml = BARREL_POINTS ? `<span class="text-xs not-italic font-bold text-slate-600 ml-1">${standPoints(s.id, st)} pts</span>` : '';
             const possible = total + (optionOnThisStand ? 1 : 0);
             const isShooting = s.id === activeShooterId;
             const row = document.createElement('div');
@@ -3796,10 +3860,13 @@
                 // Caption above each stack says what's being thrown: a pair number, the +1, or the STR/CSP format.
                 const caption = HAS_PRESENTATION_MAP
                     ? formatCaption[standFormatMap[shotIdxs[0]] || 'single']
-                    : (isExtra ? '+1 single' : (st.labels ? '' : `${st.simPairs ? 'Sim pair' : 'Pair'} ${pairNo}`));
+                    : (isExtra ? '+1 single' : (st.labels ? '' : (SINGLE_TARGETS ? `${shotIdxs[0] + 1}` : `${st.simPairs ? 'Sim pair' : 'Pair'} ${pairNo}`)));
+                // DTL: H = 1st-barrel kill, 2 = 2nd-barrel kill, M = lost.
+                const markOf = (idx) => hits[idx] === true && BARREL_POINTS && isSecondBarrel(s.id, st.id, idx) ? 2 : hits[idx];
                 const scoreBtn = (idx, val) => {
-                    const selected = hits[idx] === val;
-                    return `<button onclick="toggleHit(${s.id},${st.id},${idx},${val},this)" aria-pressed="${selected}" aria-label="${escapeHtml(s.name)}, target ${idx + 1}, ${val ? 'hit' : 'miss'}" class="${scoreBtnClass(selected, val)}">${val ? 'H' : 'M'}</button>`;
+                    const selected = markOf(idx) === val;
+                    const what = val === 2 ? 'second barrel kill' : (val ? (BARREL_POINTS ? 'first barrel kill' : 'hit') : (BARREL_POINTS ? 'lost' : 'miss'));
+                    return `<button onclick="toggleHit(${s.id},${st.id},${idx},${val},this)" aria-pressed="${selected}" aria-label="${escapeHtml(s.name)}, target ${idx + 1}, ${what}" class="${scoreBtnClass(selected, val !== false)}">${val === 2 ? '2' : (val ? 'H' : 'M')}</button>`;
                 };
                 const presentationBadges = shotIdxs.map(idx => {
                     const value = standPresentationMap[idx];
@@ -3810,6 +3877,7 @@
                 return `<div class="${isExtra ? 'pair-stack pair-extra' : 'pair-stack'}${shotIdxs === currentGroup ? ` pair-current${pairChanged ? ' pair-grow' : ''}` : ''}" data-shots="${shotIdxs.length}" data-first="${shotIdxs[0]}" data-last="${shotIdxs[shotIdxs.length - 1]}" ${groupDone ? 'data-done' : ''} style="flex:${shotIdxs.length} 1 0; min-width:${shotIdxs.length * 40 + 8}px; --shots:${shotIdxs.length};">
                     ${caption ? `<div class="text-[11px] font-bold text-slate-700 text-center leading-none pt-0.5">${caption}</div>` : ''}
                     <div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, true)).join('')}</div>
+                    ${BARREL_POINTS ? `<div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, 2)).join('')}</div>` : ''}
                     <div class="flex gap-1">${shotIdxs.map(idx => scoreBtn(idx, false)).join('')}</div>
                     ${HAS_PRESENTATION_MAP ? `<div class="flex gap-1">${presentationBadges}</div>` : ''}
                     ${labels.some(Boolean) ? `<div class="flex gap-1 text-xs font-bold text-slate-600 text-center">${labels.map(l => `<div class="flex-1">${escapeHtml(l)}</div>`).join('')}</div>` : ''}
@@ -3821,22 +3889,24 @@
                 // Scorecard marks: a green / for a hit, a red O for a miss (shape as well as colour,
                 // for sunlight and colour blindness); a grey dash if not shot.
                 const mark = (path, cls) => `<svg class="w-4 h-4 ${cls}" viewBox="0 0 16 16" aria-hidden="true">${path}</svg>`;
-                const dot = (h) => h === true
+                const dot = (h, second) => second
+                    ? mark('<text x="8" y="13" text-anchor="middle" font-size="14" font-weight="900" fill="currentColor">2</text>', 'text-emerald-600')
+                    : h === true
                     ? mark('<path d="M11.5 2L4.5 14" stroke="currentColor" stroke-width="3" stroke-linecap="round"/>', 'text-emerald-600')
                     : h === false
                         ? mark('<circle cx="8" cy="8" r="5.5" fill="none" stroke="currentColor" stroke-width="2.75"/>', 'text-red-600')
                         : mark('<path d="M4 8h8" stroke="currentColor" stroke-width="2.5" stroke-linecap="round"/>', 'text-slate-400');
-                const dots = groups.map(g => `<span class="inline-flex gap-0.5">${g.map(idx => dot(hits[idx])).join('')}</span>`).join('')
+                const dots = groups.map(g => `<span class="inline-flex gap-0.5">${g.map(idx => dot(hits[idx], BARREL_POINTS && hits[idx] === true && isSecondBarrel(s.id, st.id, idx))).join('')}</span>`).join('')
                     + (optionOnThisStand ? `<span class="inline-flex gap-0.5 items-center">${dot(optionHit)}<span class="text-[11px] font-bold text-orange-700 ml-0.5">${escapeHtml(OPTION.label || 'OPT')}</span></span>` : '');
                 row.className = 'p-2.5';
                 row.innerHTML = `<button type="button" onclick="toggleShooterRow(${s.id})" aria-expanded="false" aria-label="${escapeHtml(s.name)}, ${count} of ${possible}. Show the scores" class="w-full text-left px-1 space-y-1.5">
                     <span class="flex justify-between items-center gap-2">
                         <span class="flex items-center gap-1.5 min-w-0">
                             <span class="text-sm font-black uppercase truncate max-w-[160px] tracking-tight">${escapeHtml(s.name)}</span>
-                            ${i === 0 && ROTATE ? '<span class="border border-slate-300 text-slate-600 text-[11px] px-1.5 py-0.5 rounded-full font-semibold leading-none">First up</span>' : ''}
+                            ${i === 0 && ROTATE ? '<span class="border border-slate-300 text-slate-600 text-[11px] px-1.5 py-0.5 rounded-full font-semibold leading-none">First up</span>' : ''}${pegTag}
                         </span>
                         <span class="flex items-center gap-1.5 flex-shrink-0">
-                            <span class="text-xl font-black italic text-slate-900">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span></span>
+                            <span class="text-xl font-black italic text-slate-900">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span>${ptsHtml}</span>
                             <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500"></i>
                         </span>
                     </span>
@@ -3861,11 +3931,11 @@
             row.innerHTML = `<div class="flex justify-between items-center gap-2 px-1">
                 <div class="flex items-center gap-1.5 min-w-0 flex-wrap">
                     <span class="text-sm font-black uppercase truncate max-w-[160px] tracking-tight">${escapeHtml(s.name)}</span>
-                    ${i === 0 && ROTATE ? '<span class="border border-slate-300 text-slate-600 text-[11px] px-1.5 py-0.5 rounded-full font-semibold leading-none">First up</span>' : ''}
+                    ${i === 0 && ROTATE ? '<span class="border border-slate-300 text-slate-600 text-[11px] px-1.5 py-0.5 rounded-full font-semibold leading-none">First up</span>' : ''}${pegTag}
                     ${shootingTag}
                     ${shooterStandSelect}
                 </div>
-                <div class="flex items-center gap-1 flex-shrink-0"><div class="text-xl font-black italic text-slate-900">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span></div>${foldBtn}</div>
+                <div class="flex items-center gap-1 flex-shrink-0"><div class="text-xl font-black italic text-slate-900">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span>${ptsHtml}</div>${foldBtn}</div>
             </div>
             <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-groups${currentGroup ? ' has-current' : ''} score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : `class="score-groups${currentGroup ? ' has-current' : ''} flex flex-wrap gap-1 w-full"`}>${gridHtml}${optionHtml}</div>`;
             sArea.appendChild(row);
@@ -3889,7 +3959,28 @@
         const setCurPad = (cur) => {
             const groupsEl = cur.closest('.score-groups');
             cur.dataset.measured = `${cur.offsetWidth}x${cur.offsetHeight}`;
-            if (groupsEl && cur.offsetHeight) groupsEl.style.setProperty('--cur-pad', `${Math.ceil(cur.offsetHeight * 0.25) + 6}px`);
+            if (!groupsEl || !cur.offsetHeight) return;
+            let scale = 1.5;
+            // Rows that wrap instead of scrolling (Skeet, Sportrap, trap): keep the enlarged group
+            // inside the row and clear of its neighbours, growing less than 150% if there isn't room
+            // and nudging it sideways.
+            if (!cur.closest('[data-score-strip]')) {
+                cur.style.setProperty('--cur-shift', '0px');
+                const g = groupsEl.getBoundingClientRect(), r = cur.getBoundingClientRect();
+                // Bounded by the row's edges and by the groups either side on the same line, so a
+                // tap on a neighbour never lands on the enlarged group.
+                const sameLine = (el) => el && Math.abs(el.getBoundingClientRect().top - (r.top + r.height / 2 - el.getBoundingClientRect().height / 2)) < r.height / 2;
+                const prev = cur.previousElementSibling, next = cur.nextElementSibling;
+                const left = sameLine(prev) ? prev.getBoundingClientRect().right + 3 : g.left + 2;
+                const right = sameLine(next) ? next.getBoundingClientRect().left - 3 : g.right - 2;
+                const w = cur.offsetWidth;
+                scale = Math.max(1, Math.min(1.5, (right - left) / w));
+                const centre = r.left + r.width / 2, half = w * scale / 2;
+                const shift = centre - half < left ? left - (centre - half) : (centre + half > right ? right - (centre + half) : 0);
+                cur.style.setProperty('--cur-scale', String(scale));
+                cur.style.setProperty('--cur-shift', `${Math.round(shift)}px`);
+            }
+            groupsEl.style.setProperty('--cur-pad', `${Math.ceil(cur.offsetHeight * (scale - 1) / 2) + 6}px`);
         };
         // When the pair's size settles, also redo its strip's spacers and centre it again.
         const recentreStrip = (cur) => {
@@ -3936,8 +4027,8 @@
                 totalAtt++;
             }
             const pct = totalAtt > 0 ? Math.round((totalH / totalAtt) * 100) : null;
-            return { ...sh, t: totalH, att: totalAtt, pct, isStraight: totalH === totalAtt && totalH > 0 };
-        }).sort((a, b) => b.t - a.t);
+            return { ...sh, t: totalH, pts: BARREL_POINTS ? getShooterPoints(sh.id) : null, att: totalAtt, pct, isStraight: totalH === totalAtt && totalH > 0 };
+        }).sort((a, b) => (BARREL_POINTS ? b.pts - a.pts : 0) || b.t - a.t);
         perf.forEach(sh => {
             lbHeader.innerHTML += `<th class="p-1.5 border-b border-l border-slate-200 text-center align-bottom"><div class="break-words leading-tight min-w-[56px]">${sh.isStraight ? '&#128293;<br>' : ''}${escapeHtml(sh.name)}</div></th>`;
         });
@@ -3947,11 +4038,13 @@
         const hardId = completedDifficulties.slice().sort((a, b) => a.avg - b.avg)[0]?.id;
 
         state.stands.forEach((stand, idx) => {
-            let row = `<td class="p-2 font-semibold border-b border-slate-200 text-slate-800 whitespace-nowrap">${stand.id}${stand.extraClay ? '+1' : ''} ${stand.id === hardId ? '&#10071;' : ''}</td>`;
+            let row = `<td class="p-2 font-semibold border-b border-slate-200 text-slate-800 whitespace-nowrap">${standName(stand)}${stand.extraClay ? '+1' : ''} ${stand.id === hardId ? '&#10071;' : ''}</td>`;
             perf.forEach(sh => {
                 const base = state.hits[sh.id]?.[stand.id]?.filter(h => h === true).length || 0;
                 const opt = getOptionHitForStand(sh.id, stand.id) === true ? 1 : 0;
-                row += `<td class="p-2 text-center border-b border-l border-slate-200 font-black text-sm">${base + opt}</td>`;
+                const ptsCell = BARREL_POINTS && state.hits[sh.id]?.[stand.id]?.some(h => h !== null && h !== undefined)
+                    ? `<div class="text-[11px] font-semibold text-slate-600 leading-none mt-0.5">${standPoints(sh.id, stand)} pts</div>` : '';
+                row += `<td class="p-2 text-center border-b border-l border-slate-200 font-black text-sm">${base + opt}${ptsCell}</td>`;
             });
             const tr = document.createElement('tr');
             tr.className = state.activeIdx === idx ? 'bg-orange-50' : '';
@@ -3964,7 +4057,8 @@
         let fRow = `<tr class="bg-slate-600 text-white font-black"><td class="p-2 text-xs">Total<br><span class="text-[11px] text-slate-100 font-semibold">of ${scheduledClays}</span></td>`;
         perf.forEach(sh => {
             const pctHtml = sh.pct === null ? '' : `<div class="text-xs text-slate-100 font-semibold leading-none mt-0.5">${sh.pct}%</div>`;
-            fRow += `<td class="p-2 text-center text-lg border-l border-slate-500">${sh.t}${pctHtml}</td>`;
+            const ptsHtml = BARREL_POINTS ? `<div class="text-xs text-orange-200 font-bold leading-none mt-0.5">${sh.pts} pts</div>` : '';
+            fRow += `<td class="p-2 text-center text-lg border-l border-slate-500">${sh.t}${ptsHtml}${pctHtml}</td>`;
         });
         f.innerHTML = fRow + '</tr>';
 
@@ -4083,7 +4177,7 @@
                         else meta = st.clayMeta?.[i];
                         return meta && (meta.presentation || meta.distance) ? { presentation: meta.presentation || '', distance: meta.distance || '' } : null;
                     });
-                    return { standId: st.id, hits, groups, clays };
+                    return { standId: standName(st), hits, groups, clays };
                 });
                 const opt = state.optionHits?.[sh.id];
                 return {
@@ -4099,7 +4193,8 @@
                 optionLabel: OPTION ? (OPTION.label || 'OPT') : null,
                 ground: state.ground || '', event: state.event || '', date: state.date || '',
                 registered: !!state.registered,
-                stands: state.stands.map(st => ({ id: st.id, targets: standTargets(st), extraClay: !!st.extraClay, ...(st.simPairs ? { sim: true } : {}) })),
+                // The deck shows stand ids as labels, so it gets the display name (Olympic Skeet's "4D").
+                stands: state.stands.map(st => ({ id: standName(st), targets: standTargets(st), extraClay: !!st.extraClay, ...(st.simPairs ? { sim: true } : {}) })),
                 shooters,
                 deckTitle: state.deckTitle || '',
                 notes: state.notes || '',

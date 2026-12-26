@@ -1,0 +1,53 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClayScorer – Down The Line (DTL)</title>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" type="image/svg+xml" href="assets/clay-icon.svg">
+    <link rel="apple-touch-icon" href="assets/clay-180.png">
+    <link rel="stylesheet" href="assets/scorer.css">
+    <script src="assets/vendor/tailwindcss-3.4.17.js"></script>
+    <script src="assets/vendor/lucide-0.468.0.min.js"></script>
+    <script src="assets/vendor/html2canvas-1.4.1.min.js"></script>
+</head>
+<body class="bg-slate-300 text-slate-900 font-sans pb-32 overflow-x-hidden">
+    <div id="app-root"></div>
+    <script>
+        // Down The Line (CPSA Booklet 7, section 1). One trap in a trap house, five pegs in a line
+        // behind it (target 45.7–50.3 m, up to 22° either side). Squad of up to five: shooter n starts
+        // on peg n; each takes one target in turn (1.08–1.09), five from each peg (1.10), then the squad
+        // moves one peg right and No.5 walks round to peg 1 (1.11–1.13). 25 targets a round.
+        // Two shots per target: 3 points for a 1st-barrel kill, 2 for a 2nd, 0 lost (1.18–1.21).
+        window.DISCIPLINE = {
+            id: 'dtl',
+            name: 'Down The Line',
+            code: 'DTL',
+            storageKey: 'clayscorer_dtl',
+            standLabel: 'Stand',
+            maxShooters: 5,
+            showFirstUpRotation: false,
+            scrollScoreRows: false,
+            enableStandDescriptions: false,
+            singleTargets: true,
+            alternateShots: true,
+            pegRotation: true,
+            barrelPoints: true,
+            editable: { standCount: false, targetsPerStand: false, extraClay: false },
+            fixedStands: [
+                { id: 1, targets: 5 }, { id: 2, targets: 5 }, { id: 3, targets: 5 }, { id: 4, targets: 5 }, { id: 5, targets: 5 }
+            ]
+        };
+    </script>
+    <script src="assets/icons.js"></script>
+    <script src="assets/scorer.js"></script>
+    <script src="assets/server-sync.js"></script>
+    <script src="assets/presentation.js"></script>
+    <script src="assets/weather.js"></script>
+</body>
+</html>

@@ -1,0 +1,51 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>ClayScorer – Automatic Ball Trap (ABT)</title>
+    <meta name="mobile-web-app-capable" content="yes">
+    <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+    <meta name="theme-color" content="#0f172a">
+    <link rel="manifest" href="manifest.json">
+    <link rel="icon" href="favicon.ico" sizes="16x16 32x32 48x48">
+    <link rel="icon" type="image/svg+xml" href="assets/clay-icon.svg">
+    <link rel="apple-touch-icon" href="assets/clay-180.png">
+    <link rel="stylesheet" href="assets/scorer.css">
+    <script src="assets/vendor/tailwindcss-3.4.17.js"></script>
+    <script src="assets/vendor/lucide-0.468.0.min.js"></script>
+    <script src="assets/vendor/html2canvas-1.4.1.min.js"></script>
+</head>
+<body class="bg-slate-300 text-slate-900 font-sans pb-32 overflow-x-hidden">
+    <div id="app-root"></div>
+    <script>
+        // Automatic Ball Trap (CPSA Booklet 7, section 9). One multi-oscillating trap throwing at
+        // random angles (30–45° either side) and heights; five stations in a line 15 m behind the
+        // trap house. Squads of up to six: each shooter takes one target and moves on to the next
+        // station, the sixth waiting behind station 1 (9.14), until all have shot 25. Two shots per
+        // target, one point per kill with either barrel. Scored here in five sets of five.
+        window.DISCIPLINE = {
+            id: 'abt',
+            name: 'Automatic Ball Trap',
+            code: 'ABT',
+            storageKey: 'clayscorer_abt',
+            standLabel: 'Set',
+            maxShooters: 6,
+            showFirstUpRotation: false,
+            scrollScoreRows: false,
+            enableStandDescriptions: false,
+            singleTargets: true,
+            alternateShots: true,
+            editable: { standCount: false, targetsPerStand: false, extraClay: false },
+            fixedStands: [
+                { id: 1, targets: 5 }, { id: 2, targets: 5 }, { id: 3, targets: 5 }, { id: 4, targets: 5 }, { id: 5, targets: 5 }
+            ]
+        };
+    </script>
+    <script src="assets/icons.js"></script>
+    <script src="assets/scorer.js"></script>
+    <script src="assets/server-sync.js"></script>
+    <script src="assets/presentation.js"></script>
+    <script src="assets/weather.js"></script>
+</body>
+</html>
