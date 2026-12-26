@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings fold on first score)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (folded rows: dot and cross)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3818,7 +3818,12 @@
             const finished = shooterStandStats(s.id, st).completed;
             const rowOpened = openShooterRows.has(`${st.id}:${s.id}`);
             if (finished && !isShooting && !currentGroup && !rowOpened) {
-                const dot = (h) => `<span class="w-3 h-3 rounded-full ${h === true ? 'bg-emerald-600' : (h === false ? 'bg-red-600' : 'bg-slate-300')}"></span>`;
+                // Hit = green dot, miss = red cross (shape as well as colour, for sunlight and colour blindness).
+                const dot = (h) => h === true
+                    ? '<span class="w-3.5 h-3.5 rounded-full bg-emerald-600"></span>'
+                    : h === false
+                        ? '<svg class="w-3.5 h-3.5 text-red-600" viewBox="0 0 14 14" aria-hidden="true"><path d="M2.5 2.5l9 9M11.5 2.5l-9 9" stroke="currentColor" stroke-width="3" stroke-linecap="round"/></svg>'
+                        : '<span class="w-3.5 h-3.5 rounded-full border-2 border-slate-300"></span>';
                 const dots = groups.map(g => `<span class="inline-flex gap-0.5">${g.map(idx => dot(hits[idx])).join('')}</span>`).join('')
                     + (optionOnThisStand ? `<span class="inline-flex gap-0.5 items-center">${dot(optionHit)}<span class="text-[11px] font-bold text-orange-700 ml-0.5">${escapeHtml(OPTION.label || 'OPT')}</span></span>` : '');
                 row.className = 'p-2.5';
