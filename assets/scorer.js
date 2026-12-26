@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings arrow always)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (stand settings fold on first score)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -3201,13 +3201,18 @@
 
     // A stand's settings (pairs, +1, report/sim) sit under a "Stand settings" disclosure row with a
     // summary. They're open until the stand has a score, then fold; the arrow opens / folds them.
-    // standSettingsChoice: { stId, open } once the arrow is tapped on that stand; otherwise the
-    // settings are open until the stand has a score, then folded.
+    // standSettingsChoice: { stId, open, started } once the arrow is tapped on that stand; otherwise
+    // the settings are open until the stand has a score, then folded. A choice made before the
+    // first score lapses when that score comes in (so they still fold); one made after it stays.
     let standSettingsChoice = null;
-    const standSettingsOpen = (st) => standSettingsChoice?.stId === st.id ? standSettingsChoice.open : standProgress(st) === 'empty';
+    const standSettingsOpen = (st) => {
+        const started = standProgress(st) !== 'empty';
+        const c = standSettingsChoice;
+        return c && c.stId === st.id && c.started === started ? c.open : !started;
+    };
     window.toggleStandSettings = () => {
         const st = state.stands[state.activeIdx];
-        standSettingsChoice = { stId: st.id, open: !standSettingsOpen(st) };
+        standSettingsChoice = { stId: st.id, open: !standSettingsOpen(st), started: standProgress(st) !== 'empty' };
         renderScoringControls();
         if (window.lucide) lucide.createIcons();
     };
