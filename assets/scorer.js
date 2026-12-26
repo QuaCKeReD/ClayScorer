@@ -21,7 +21,7 @@
 
     // Bump this string when you ship a change so it's easy to confirm from DevTools
     // that a page has picked up the new build (rather than serving from SW cache).
-    const SCORER_BUILD = 'scorer 2026-12-21 (pair 50%, pick holds 3 s)';
+    const SCORER_BUILD = 'scorer 2026-12-26 (folding rows, wake lock, shared dialogs)';
     console.info('%c[ClayScorer] %s', 'color:#f97316;font-weight:bold', SCORER_BUILD);
 
     const D = window.DISCIPLINE;
@@ -325,14 +325,15 @@
                     <span class="text-orange-400 flex-shrink-0">${label}</span>
                     <span data-clay-meta-summary="${idx}" class="min-w-0 break-words font-semibold ${text ? 'text-slate-100' : 'text-slate-300 italic'}">${escapeHtml(text || 'Tap to describe')}</span>
                 </summary>
-                <div class="fixed inset-0 z-[60] bg-slate-900/60" onclick="closeClayMeta()" aria-hidden="true"></div>
-                <div role="dialog" aria-modal="true" aria-label="${standWord} ${stand.id} ${label} presentation" class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[61] w-[min(34rem,calc(100vw-1rem))] max-h-[85vh] overflow-y-auto rounded-xl border-4 border-orange-500 ring-4 ring-white/80 bg-white shadow-2xl">
-                    <div class="sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-300">
-                        <span class="${SECTION_HEAD}">${standWord} ${stand.id} · <span class="text-orange-600">${label}</span></span>
-                        <button type="button" onclick="closeClayMeta()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900">Done</button>
+                <div class="cs-backdrop z-[60]" onclick="closeClayMeta()" aria-hidden="true"></div>
+                <div role="dialog" aria-modal="true" aria-label="${standWord} ${stand.id} ${label} presentation" class="cs-dialog z-[61]">
+                    <div class="cs-dialog-head">
+                        <span class="cs-dialog-title">${standWord} ${stand.id} · <span class="text-orange-600">${label}</span></span>
+                        <button type="button" onclick="closeClayMeta()" class="cs-dialog-x" aria-label="Close" title="Close"></button>
                     </div>
                     <div class="p-2 min-[375px]:p-3 space-y-2.5">${clayMetaPanelHtml(idx, meta)}</div>
                     <div data-clay-meta-preview="${idx}" class="px-3 pb-3 text-sm text-slate-700 ${text ? '' : 'hidden'}"><span class="font-semibold text-slate-900">Description:</span> <span data-clay-meta-preview-text>${escapeHtml(text)}</span></div>
+                    <div class="cs-dialog-foot"><button type="button" onclick="closeClayMeta()" class="cs-btn cs-btn-primary">Done</button></div>
                 </div>
             </details>`;
         }).join('');
@@ -1098,11 +1099,11 @@
     function regularsDialogHtml() {
         const items = readRegulars().slice().sort(byRegularName);
         const field = (r, key, ph, max) => `<input type="text" value="${escapeHtml(r[key] || '')}" ${max ? `maxlength="${max}"` : ''} placeholder="${ph}" aria-label="${ph}" onchange="updateRegular('${r.id}', '${key}', this.value)" class="bg-white border border-slate-400 rounded-md px-2 py-1.5 text-sm w-full min-w-0">`;
-        return `<div class="fixed inset-0 z-[60] bg-slate-900/60" onclick="closeRegulars()" aria-hidden="true"></div>
-            <div role="dialog" aria-modal="true" aria-label="Regular shooters" class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[61] w-[min(34rem,calc(100vw-1rem))] max-h-[85vh] overflow-y-auto rounded-xl border-4 border-orange-500 ring-4 ring-white/80 bg-white shadow-2xl">
-                <div class="sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-300">
-                    <span class="${SECTION_HEAD}">Regular shooters <span class="normal-case font-semibold text-slate-500">(${items.length})</span></span>
-                    <button type="button" onclick="closeRegulars()" class="${BTN_SMALL} bg-slate-900 text-white border-slate-900">Done</button>
+        return `<div class="cs-backdrop z-[60]" onclick="closeRegulars()" aria-hidden="true"></div>
+            <div role="dialog" aria-modal="true" aria-label="Regular shooters" class="cs-dialog z-[61]">
+                <div class="cs-dialog-head">
+                    <span class="cs-dialog-title">Regular shooters <span class="normal-case font-semibold text-slate-500">(${items.length})</span></span>
+                    <button type="button" onclick="closeRegulars()" class="cs-dialog-x" aria-label="Close" title="Close"></button>
                 </div>
                 <div class="p-3 space-y-2">
                     ${items.length ? '' : `<p class="text-sm text-slate-600">No regular shooters yet. Tap <strong>+ Add regular</strong> below, or the ☆ next to a shooter in the squad.</p>`}
@@ -1121,6 +1122,7 @@
                     <button type="button" onclick="addRegular()" class="${BTN_SMALL} bg-white text-slate-900 border-slate-400 w-full h-10">+ Add regular</button>
                     <p class="text-xs text-slate-600">Saved on this device for every discipline${window.ClayScorerCloud?.isSignedIn?.() ? ', and synced to your account' : '. Sign in to sync them to your other devices'}. Classes are per discipline (${CLASS_DISCIPLINES.find(([id]) => id === D.id)?.[1] || 'this one'} is used here). Changes here don't alter rounds you've already set up.</p>
                 </div>
+                <div class="cs-dialog-foot"><button type="button" onclick="closeRegulars()" class="cs-btn cs-btn-primary">Done</button></div>
             </div>`;
     }
     function renderRegularsDialog() {
@@ -1587,19 +1589,20 @@
         const source = via === 'ai' ? 'Read by Claude.' : `Read with simple word matching on this device.${why ? ` ${escapeHtml(why)}` : ''}`;
         const el = document.createElement('div');
         el.id = 'clay-text-review';
-        el.className = 'fixed inset-0 z-[70] flex items-center justify-center p-2 bg-slate-900/60';
-        el.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Fill in clays" class="w-[min(34rem,calc(100vw-1rem))] max-h-[85vh] overflow-y-auto rounded-xl border-4 border-orange-500 bg-white shadow-2xl">
-            <div class="sticky top-0 flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-300">
-                <span class="${SECTION_HEAD}">Fill in clays</span>
+        el.className = 'cs-backdrop z-[70]';
+        el.innerHTML = `<div role="dialog" aria-modal="true" aria-label="Fill in clays" class="cs-dialog">
+            <div class="cs-dialog-head">
+                <span class="cs-dialog-title">Fill in clays</span>
+                <button type="button" onclick="closeClayTextReview()" class="cs-dialog-x" aria-label="Close" title="Close"></button>
             </div>
             <div class="p-3 space-y-2">
                 <p class="text-xs text-slate-600">${source} Only empty fields are filled; anything you've already set stays as it is.</p>
                 ${rows || '<p class="text-sm text-slate-800">Nothing in the description matched the clay fields.</p>'}
                 ${reading.unmatched?.length ? `<div class="text-xs text-slate-600"><span class="font-semibold">Not used:</span> ${reading.unmatched.map(u => `“${escapeHtml(u)}”`).join(', ')}</div>` : ''}
             </div>
-            <div class="sticky bottom-0 flex justify-end gap-2 px-3 py-2 bg-slate-100 border-t border-slate-300">
-                <button type="button" onclick="closeClayTextReview()" class="${BTN_SMALL} bg-white text-slate-700 border-slate-300">Cancel</button>
-                ${anyAdds ? `<button type="button" onclick="applyClayTextReading()" class="${BTN_SMALL} bg-orange-500 text-white border-orange-500">Apply</button>` : ''}
+            <div class="cs-dialog-foot">
+                <button type="button" onclick="closeClayTextReview()" class="cs-btn cs-foot-left">Cancel</button>
+                ${anyAdds ? `<button type="button" onclick="applyClayTextReading()" class="cs-btn cs-btn-primary">Apply</button>` : ''}
             </div>
         </div>`;
         el.addEventListener('click', (e) => { if (e.target === el) closeClayTextReview(); });
@@ -2860,7 +2863,7 @@
                     </a>
                     <div class="min-w-0">
                         <div class="text-[11px] text-orange-400 font-black uppercase tracking-widest leading-none">${D.code}</div>
-                        <h1 class="text-base font-bold tracking-tight uppercase italic leading-none mt-0.5 truncate max-w-[110px] sm:max-w-none">${D.name}</h1>
+                        <h1 class="text-[15px] sm:text-base font-bold tracking-tight uppercase italic leading-[1.05] mt-0.5 max-w-[120px] sm:max-w-none">${D.name}</h1>
                     </div>
                     <span id="offline-status" class="hidden flex-shrink-0 items-center gap-1 rounded-full bg-slate-800 border border-slate-700 px-2 py-0.5 text-[11px] font-semibold text-amber-300" title="No connection — scores are still saved on this device">
                         <i data-lucide="wifi-off" class="w-3 h-3"></i><span class="hidden sm:inline">Offline</span>
@@ -3177,10 +3180,31 @@
         if (window.lucide) lucide.createIcons();
     }
 
+    // Once a stand has a score, its settings (pairs, +1, report/sim) fold into one summary line;
+    // tapping it opens them again (UI only, per stand: standSettingsOpenId).
+    let standSettingsOpenId = null;
+    window.toggleStandSettings = () => {
+        const st = state.stands[state.activeIdx];
+        standSettingsOpenId = standSettingsOpenId === st.id ? null : st.id;
+        renderScoringControls();
+        if (window.lucide) lucide.createIcons();
+    };
     function renderScoringControls() {
         const el = document.getElementById('scoring-controls');
         if (!D.editable.targetsPerStand && !D.editable.extraClay) { el.innerHTML = ''; return; }
         const st = state.stands[state.activeIdx];
+        const started = standProgress(st) !== 'empty';
+        if (started && standSettingsOpenId !== st.id) {
+            const parts = [];
+            if (D.editable.targetsPerStand) parts.push(`${st.targets / 2} pairs`);
+            if (D.editable.extraClay && st.extraClay) parts.push('+1 single');
+            if (!D.fixedStands) parts.push(st.simPairs ? 'Sim pairs' : 'On report');
+            el.innerHTML = `<button type="button" onclick="toggleStandSettings()" aria-expanded="false" class="w-full bg-slate-500 px-3 h-10 flex items-center justify-between gap-2 text-white no-print">
+                <span class="text-sm font-semibold truncate">${parts.join(' · ')}</span>
+                <span class="flex-shrink-0 inline-flex items-center gap-1 text-xs font-bold text-orange-100"><i data-lucide="sliders-horizontal" class="w-3.5 h-3.5"></i> Change</span>
+            </button>`;
+            return;
+        }
         let html = '';
         if (D.editable.targetsPerStand) {
             const opts = D.targetOptions || [4, 6, 8, 10];
@@ -3204,6 +3228,11 @@
             html += `<div class="bg-slate-500 px-2 pb-2 no-print">
                 <div class="text-[11px] font-semibold text-white mb-1">Pairs thrown</div>
                 <div class="flex gap-1">${seg(!st.simPairs, 'On report', false)}${seg(!!st.simPairs, 'Sim pairs', true)}</div>
+            </div>`;
+        }
+        if (started) {
+            html += `<div class="bg-slate-500 px-2 pb-2 flex justify-end no-print">
+                <button type="button" onclick="toggleStandSettings()" aria-expanded="true" class="${BTN_SMALL} bg-slate-700 text-white border-slate-400 inline-flex items-center gap-1"><i data-lucide="chevron-up" class="w-3.5 h-3.5"></i> Done</button>
             </div>`;
         }
         el.innerHTML = html;
@@ -3301,6 +3330,14 @@
     let pickedGroup = null;
     let pickScroll = null;
     let pickTimer = null;
+    // Shooters who've finished the stand fold to one line (name, score, hit/miss dots); tapping
+    // opens them for a look or a correction. Keys `${standId}:${shooterId}`, UI only.
+    const openShooterRows = new Set();
+    window.toggleShooterRow = (shId) => {
+        const key = `${state.stands[state.activeIdx].id}:${shId}`;
+        if (openShooterRows.has(key)) openShooterRows.delete(key); else openShooterRows.add(key);
+        render();
+    };
     let centreCurrentNext = false;   // after a pick ends: slide each row's current pair to the middle
     const lastStripStart = {};   // shooter id → the room before the first group at the last render
     let centreShooterNext = false;
@@ -3404,7 +3441,7 @@
             } else {
                 // New stand (or first render): open on this shooter's first unfinished group.
                 const next = groups.find(g => !g.hasAttribute('data-done'));
-                left = stripLeftToCentre(strip, strip.querySelector('.pair-current') || next || lastGroup);
+                left = stripLeftToCentre(strip, strip.querySelector('.pair-current') || next || firstGroup);   // a finished row opens at pair 1
             }
             strip.scrollLeft = left;
             if (centreCurrent && current) {
@@ -3583,11 +3620,16 @@
             const progress = standProgress(s);
             const isActive = state.activeIdx === i;
             const btn = document.createElement('button');
-            btn.className = `stand-nav-btn flex-shrink-0 w-12 h-12 rounded-xl font-black text-sm border-2 transition-all ${isActive ? 'bg-orange-500 border-orange-500 text-white shadow-lg' : (progress === 'done' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-400 text-slate-800')}`;
+            btn.className = `stand-nav-btn flex-shrink-0 w-12 h-12 flex items-center justify-center rounded-xl font-black text-sm border-2 transition-all ${isActive ? 'bg-orange-500 border-orange-500 text-white shadow-lg' : (progress === 'done' ? 'bg-emerald-50 border-emerald-300 text-emerald-800' : 'bg-white border-slate-400 text-slate-800')}`;
             btn.setAttribute('role', 'tab');
             btn.setAttribute('aria-selected', isActive ? 'true' : 'false');
             btn.setAttribute('aria-label', `${ROUND_LABEL} ${s.id}, ${progress === 'done' ? 'complete' : (progress === 'partial' ? 'in progress' : 'not started')}`);
-            btn.innerHTML = `${HAS_PRESENTATION_MAP ? `R${s.id}` : s.id}${progress !== 'empty' ? `<span class="stand-nav-mark stand-nav-${progress}"></span>` : ''}`;
+            // Squad hit rate so far on this stand, under the number.
+            let navHits = 0, navShot = 0;
+            state.shooters.forEach(sh => { const x = shooterStandStats(sh.id, s); navHits += x.hits; navShot += x.shot; });
+            const navPct = navShot ? Math.round(navHits / navShot * 100) : null;
+            btn.innerHTML = `<span class="flex flex-col items-center leading-none"><span>${HAS_PRESENTATION_MAP ? `R${s.id}` : s.id}</span>${navPct === null ? '' : `<span class="text-[11px] font-bold mt-0.5 ${isActive ? 'text-orange-50' : (progress === 'done' ? 'text-emerald-700' : 'text-slate-600')}">${navPct}%</span>`}</span>${progress !== 'empty' ? `<span class="stand-nav-mark stand-nav-${progress}"></span>` : ''}`;
+            if (navPct !== null) btn.setAttribute('aria-label', `${btn.getAttribute('aria-label')}, squad ${navPct}% so far`);
             btn.onclick = () => { if (!state.isLocked) { state.activeIdx = i; centreShooterNext = true; render(); save(); } };
             navDiv.appendChild(btn);
             // Scroll only the nav strip (not the page) so the active stand stays visible.
@@ -3746,6 +3788,32 @@
                     ${labels.some(Boolean) ? `<div class="flex gap-1 text-xs font-bold text-slate-600 text-center">${labels.map(l => `<div class="flex-1">${escapeHtml(l)}</div>`).join('')}</div>` : ''}
                 </div>`;
             }).join('');
+            const finished = shooterStandStats(s.id, st).completed;
+            const rowOpened = openShooterRows.has(`${st.id}:${s.id}`);
+            if (finished && !isShooting && !currentGroup && !rowOpened) {
+                const dot = (h) => `<span class="w-3 h-3 rounded-full ${h === true ? 'bg-emerald-600' : (h === false ? 'bg-red-600' : 'bg-slate-300')}"></span>`;
+                const dots = groups.map(g => `<span class="inline-flex gap-0.5">${g.map(idx => dot(hits[idx])).join('')}</span>`).join('')
+                    + (optionOnThisStand ? `<span class="inline-flex gap-0.5 items-center">${dot(optionHit)}<span class="text-[11px] font-bold text-orange-700 ml-0.5">${escapeHtml(OPTION.label || 'OPT')}</span></span>` : '');
+                row.className = 'p-2.5';
+                row.innerHTML = `<button type="button" onclick="toggleShooterRow(${s.id})" aria-expanded="false" aria-label="${escapeHtml(s.name)}, ${count} of ${possible}. Show the scores" class="w-full text-left px-1 space-y-1.5">
+                    <span class="flex justify-between items-center gap-2">
+                        <span class="flex items-center gap-1.5 min-w-0">
+                            <span class="text-sm font-black uppercase truncate max-w-[160px] tracking-tight">${escapeHtml(s.name)}</span>
+                            ${i === 0 && ROTATE ? '<span class="border border-slate-300 text-slate-600 text-[11px] px-1.5 py-0.5 rounded-full font-semibold leading-none">First up</span>' : ''}
+                        </span>
+                        <span class="flex items-center gap-1.5 flex-shrink-0">
+                            <span class="text-xl font-black italic text-slate-900">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span></span>
+                            <i data-lucide="chevron-down" class="w-4 h-4 text-slate-500"></i>
+                        </span>
+                    </span>
+                    <span class="flex flex-wrap items-center gap-x-2 gap-y-1" aria-hidden="true">${dots}</span>
+                </button>`;
+                sArea.appendChild(row);
+                continue;
+            }
+            const foldBtn = finished && rowOpened && !isShooting && !currentGroup
+                ? `<button type="button" onclick="toggleShooterRow(${s.id})" aria-expanded="true" aria-label="Fold ${escapeHtml(s.name)}'s scores" title="Fold" class="pointer-events-auto w-8 h-8 -my-1 flex items-center justify-center rounded-lg text-slate-500 hover:bg-slate-100"><i data-lucide="chevron-up" class="w-4 h-4"></i></button>`
+                : '';
             const optionHtml = optionOnThisStand ? (() => {
                 const optLabel = OPTION.label || 'OPT';
                 const optBtn = (val) => `<button onclick="toggleOptionHit(${s.id},${st.id},${val})" aria-pressed="${optionHit === val}" aria-label="${escapeHtml(s.name)}, option target, ${val ? 'hit' : 'miss'}" class="${scoreBtnClass(optionHit === val, val)}">${val ? 'H' : 'M'}</button>`;
@@ -3763,7 +3831,7 @@
                     ${shootingTag}
                     ${shooterStandSelect}
                 </div>
-                <div class="text-xl font-black italic text-slate-900 flex-shrink-0">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span></div>
+                <div class="flex items-center gap-1 flex-shrink-0"><div class="text-xl font-black italic text-slate-900">${count}<span class="text-slate-600 text-xs not-italic font-bold ml-0.5">/${possible}</span></div>${foldBtn}</div>
             </div>
             <div ${SCROLL_SCORE_ROWS ? `data-score-strip="${s.id}" class="score-groups${currentGroup ? ' has-current' : ''} score-strip scrollbar-hide flex flex-wrap gap-1 w-full"` : `class="score-groups${currentGroup ? ' has-current' : ''} flex flex-wrap gap-1 w-full"`}>${gridHtml}${optionHtml}</div>`;
             sArea.appendChild(row);
@@ -3828,7 +3896,42 @@
         document.getElementById('nav-next').disabled = state.isLocked || state.activeIdx === state.stands.length - 1;
 
         if (window.lucide) lucide.createIcons();
+        updateWakeLock();
     }
+
+    // Keep the screen on while a round is being shot: some targets scored, some still to shoot,
+    // round not locked, page visible. Phones drop the lock when the page is hidden, so it's asked
+    // for again on return. Browsers without the Screen Wake Lock API are simply left alone.
+    let wakeLock = null, wakeLockPending = false;
+    function wantWakeLock() {
+        if (document.visibilityState !== 'visible' || state.isLocked || !state.shooters.length) return false;
+        let shot = 0, left = false;
+        for (const st of state.stands) for (const sh of state.shooters) {
+            const stats = shooterStandStats(sh.id, st);
+            shot += stats.shot;
+            if (!stats.completed) left = true;
+        }
+        return shot > 0 && left;
+    }
+    async function updateWakeLock() {
+        if (!('wakeLock' in navigator) || wakeLockPending) return;
+        const want = wantWakeLock();
+        if (want && !wakeLock) {
+            wakeLockPending = true;
+            try {
+                const lock = await navigator.wakeLock.request('screen');
+                wakeLock = lock;
+                lock.addEventListener('release', () => { if (wakeLock === lock) wakeLock = null; });
+            } catch (e) { wakeLock = null; }
+            wakeLockPending = false;
+            if (!wantWakeLock()) updateWakeLock();
+        } else if (!want && wakeLock) {
+            const lock = wakeLock;
+            wakeLock = null;
+            lock.release().catch(() => {});
+        }
+    }
+    document.addEventListener('visibilitychange', () => updateWakeLock());
 
     // Service workers are only allowed on http(s) origins. Under `file://` the origin is
     // "null" and the browser rejects registration outright — skip it entirely so we don't

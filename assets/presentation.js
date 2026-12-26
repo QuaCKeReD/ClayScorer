@@ -1694,16 +1694,16 @@
         #deck-viewer .dkv-frame > .dk-slide { position: absolute; left: 0; top: 0; transform-origin: 0 0; }
         #deck-viewer .dkv-nav { display: flex; align-items: center; justify-content: center; gap: 14px; padding: 8px 10px max(10px, env(safe-area-inset-bottom)); background: #1e293b; border-top: 1px solid #334155; font: 700 14px 'DM Sans', system-ui, sans-serif; }
         #deck-viewer .dkv-notes { max-height: 28vh; overflow-y: auto; padding: 10px 14px; background: #0f172a; border-top: 1px solid #334155; font: 14px/1.45 'DM Sans', system-ui, sans-serif; white-space: pre-wrap; color: #e2e8f0; }
-        #deck-picker { position: fixed; inset: 0; z-index: 80; background: rgba(15,23,42,.75); display: flex; align-items: center; justify-content: center; padding: 16px; }
-        #deck-picker .dkp-box { width: min(32rem, 100%); max-height: 90vh; overflow-y: auto; background: #fff; color: #0f172a; border-radius: 16px; border: 4px solid #f97316; padding: 16px; font-family: system-ui, -apple-system, 'Segoe UI', sans-serif; }
-        #deck-picker h3 { margin: 0 0 4px; font-size: 18px; font-weight: 800; }
+        /* The box, header and footer use the shared .cs-dialog styles from scorer.css. */
+        #deck-picker { z-index: 80; }
+        #deck-picker .dkp-body { padding: 12px; }
         #deck-picker p { margin: 0 0 12px; font-size: 13px; color: #475569; }
         #deck-picker label.dkp-opt { display: flex; gap: 10px; align-items: center; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; margin-bottom: 8px; font-size: 15px; font-weight: 600; }
         #deck-picker label.dkp-opt:has(input:checked) { border-color: #f97316; background: #fff7ed; }
         #deck-picker input[type=text] { width: 100%; height: 42px; border: 1px solid #94a3b8; border-radius: 8px; padding: 0 10px; font-size: 15px; font-weight: 600; }
         #deck-picker h4 { margin: 14px 0 2px; font-size: 15px; font-weight: 800; }
         #deck-picker .dkp-badge { display: inline-block; margin-left: 6px; padding: 1px 6px; border-radius: 6px; background: #f97316; color: #fff; font-size: 11px; font-weight: 800; vertical-align: middle; }
-        #deck-picker .dkp-ai { margin-top: 10px; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; font-size: 14px; color: #334155; display: grid; gap: 8px; }
+        #deck-picker .dkp-ai { margin-top: 0; padding: 10px 12px; border: 1px solid #cbd5e1; border-radius: 10px; background: #f8fafc; font-size: 14px; color: #334155; display: grid; gap: 8px; }
         #deck-picker .dkp-tone { display: flex; align-items: center; gap: 8px; font-weight: 700; }
         #deck-picker .dkp-tone select { height: 38px; border: 1px solid #94a3b8; border-radius: 8px; padding: 0 8px; font-size: 15px; font-weight: 600; background: #fff; }
         #deck-picker button.dkp-ai-btn { background: #f97316; color: #fff; border-color: #f97316; }
@@ -1712,9 +1712,7 @@
         #deck-picker .dkp-ai-hint { font-size: 13px; color: #64748b; }
         #deck-picker .dkp-ai-error { font-size: 13px; color: #b91c1c; font-weight: 600; }
         #deck-picker button.dkp-more { width: 100%; margin-bottom: 8px; border-style: dashed; color: #9a3412; }
-        #deck-picker .dkp-actions { display: flex; gap: 8px; justify-content: flex-end; margin-top: 14px; flex-wrap: wrap; }
-        #deck-picker button { font-size: 14px; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; }
-        #deck-picker button.dkp-primary { background: #0f172a; color: #fff; border-color: #0f172a; }
+        #deck-picker .dkp-body button { font-size: 14px; font-weight: 700; padding: 10px 14px; border-radius: 10px; border: 1px solid #cbd5e1; background: #fff; color: #0f172a; }
         #deck-picker button.dkp-orange { background: #f97316; color: #fff; border-color: #f97316; }
 
         /* Printing: one slide per 16:9 landscape page */
@@ -1840,17 +1838,24 @@
         picker.id = 'deck-picker';
         picker.setAttribute('role', 'dialog');
         picker.setAttribute('aria-modal', 'true');
-        picker.innerHTML = `<div class="dkp-box">
-            <h3>Presentation</h3>
+        picker.setAttribute('aria-label', 'Presentation');
+        picker.className = 'cs-backdrop';
+        picker.innerHTML = `<div class="dkp-box cs-dialog">
+            <div class="cs-dialog-head">
+                <span class="cs-dialog-title">Presentation</span>
+                <button type="button" data-act="cancel" class="cs-dialog-x" aria-label="Close" title="Close"></button>
+            </div>
+            <div class="dkp-body">
             <div class="dkp-ai">${aiHtml()}</div>
             <h4>Title</h4>
             <p>Pick a title for the deck, or write your own.</p>
             <div class="dkp-list">${optionsHtml()}</div>
             <button type="button" data-act="more" class="dkp-more">More ideas</button>
             <label class="dkp-opt"><input type="radio" name="dkp-title" value="__custom"> <input type="text" id="dkp-custom" placeholder="Your own title" value=""></label>
-            <div class="dkp-actions">
-                <button type="button" data-act="cancel">Cancel</button>
-                <button type="button" data-act="view" class="dkp-primary">Show slides</button>
+            </div>
+            <div class="cs-dialog-foot">
+                <button type="button" data-act="cancel" class="cs-btn cs-foot-left">Cancel</button>
+                <button type="button" data-act="view" class="cs-btn cs-btn-primary">Show slides</button>
             </div></div>`;
         document.body.appendChild(picker);
         const refresh = (titlesToo) => {

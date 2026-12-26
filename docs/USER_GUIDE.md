@@ -103,7 +103,9 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 **Hold the phone upright.** Scoring is portrait-only on phones. If you turn the phone sideways on a scoring page, the page is covered by a "Turn your phone upright" message until you turn it back, so a sideways tap can't score the wrong shooter. The scorecard, PDF and Presentation views still turn, so you can watch the slides full width. On Android, if the browser allows it, the app also locks the screen upright instead. Tablets and computers aren't affected.
 
-**Moving between stands.** The numbered buttons under the header take you to a stand: **R1–R5** for rounds on Sportrap and Compak, stations on Skeet. You can also use **Prev** and **Next** at the bottom. A small dot on a stand button shows its progress: amber while it's partly shot, green once the whole squad has finished it. A finished stand's button also turns light green.
+**The screen stays on.** Once the first target of a round is scored, the phone's screen no longer dims or locks while the scoring page is open, so you don't have to unlock it between pairs. It goes back to normal when every target is shot, when you lock the round, or when you switch to another app. Browsers that can't do this (some older ones) just behave as usual.
+
+**Moving between stands.** The numbered buttons under the header take you to a stand: **R1–R5** for rounds on Sportrap and Compak, stations on Skeet. You can also use **Prev** and **Next** at the bottom. A small dot on a stand button shows its progress: amber while it's partly shot, green once the whole squad has finished it. A finished stand's button also turns light green. Once a stand has scores, its button shows the squad's hit rate so far on it (for example **71%**) under the number.
 
 **Following the pairs on a phone.** When a stand has three or more pairs, each shooter's row scrolls sideways by itself: the next pair to shoot sits in the middle of the row, from the first pair right up to the last pair (or +1 single).
 
@@ -115,6 +117,8 @@ Once the first target is scored, Round setup folds away to give the scoring more
 - **Undo** (top right of the stand) reverses the last tap. It goes back one step only.
 
 **Who's shooting.** An orange **Shooting** tag and outline mark the first shooter who hasn't finished the stand. Their row is magnified slightly, and the pair they shoot next is shown 50% larger. When a score finishes one shooter, or you move to another stand, the page scrolls so the next shooter's row sits in the middle of the screen. If you scroll away and leave the phone for 10 seconds, it brings the shooter and their next pair back to the middle (it waits while you're typing in a field or a window is open). On English Sporting the shooting order rotates each stand; the **First up** tag shows who leads, and they're listed first.
+
+**Finished shooters fold away.** When a shooter has shot every target on the stand, their row folds to one line: name, score, and a dot per target (green hit, red miss; pairs grouped together). That keeps the shooter who's up and the next one on screen. Tap the folded row to open it, for a look or to correct a score, and tap the **⌃** next to the score to fold it again.
 
 **Last pair alert.** When the shooter who's up has only one pair left on the stand, their tag turns red and reads **Last pair**. If what's left is a single target, such as a +1 extra clay or the Skeet option target, it reads **Last target**.
 
@@ -128,7 +132,7 @@ Once the first target is scored, Round setup folds away to give the scoring more
 
 ### English Sporting (ESP)
 
-On each stand, under **Pairs on this stand**, choose 2–6 pairs (it starts at the round's **Pairs per stand**). Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
+On each stand, under **Pairs on this stand**, choose 2–6 pairs (it starts at the round's **Pairs per stand**). Once the stand has a score, these settings fold into one line, such as *3 pairs · +1 single · On report*; tap **Change** to open them again and **Done** to fold them. Switch on **Extra single clay (+1)** if the stand has an extra single. The extra clay is scored on its own, shown with an orange dashed outline. Under **Pairs thrown**, choose **On report** (the default) or **Sim pairs**. Sim stands caption their pairs *Sim pair 1, 2…*, are marked **SIM** on the scorecard, and are counted as sim pairs on the presentation.
 
 ### Sportrap (STR) and Compak (CSP)
 
@@ -219,7 +223,7 @@ Tap a clay to open its description window:
 
   Away/Towards replaces only that half of Direction; L → R / R → L is kept. Anything you've picked yourself on that clay is left alone when you choose or change the presentation; only the other fields change.
 - **Clearing a choice.** Tap a selected option again to clear it.
-- **Closing.** Tap **Done**, tap outside the window, or press Escape.
+- **Closing.** Tap **Done** or the **×**, tap outside the window, or press Escape.
 
 The description builds itself as you go and is shown at the bottom of the window and on the clay's button. For example:
 

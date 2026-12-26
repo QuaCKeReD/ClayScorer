@@ -256,7 +256,7 @@ const SQUAD = [
   await p.waitForSelector('#deck-picker button[data-act="ai"]:not([disabled])', { timeout: 10000 });
   await p.selectOption('#dkp-tone', 'cheeky');
   await shot('presentation-ai');
-  await p.locator('#deck-picker button[data-act="cancel"]').click();
+  await p.locator('#deck-picker .cs-foot-left[data-act="cancel"]').click();
 
   console.log('screenshots done, errors:', JSON.stringify(errs));
   await b.close();

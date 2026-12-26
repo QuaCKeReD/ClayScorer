@@ -180,3 +180,45 @@ summary::-webkit-details-marker { display: none; }
         text-align: center; padding: 24px; background: #0f172a; color: #ffffff;
     }
 }
+
+/* Small windows (Regulars, clay presentation, Fill in clays, Weather, the Presentation title picker)
+   share one look: centred box with an orange border, a sticky header with the title and a close (×)
+   button, and a sticky footer with the main action on the right (Cancel / Delete on the left). */
+.cs-backdrop { position: fixed; inset: 0; background: rgba(15, 23, 42, 0.6); }
+.cs-dialog {
+    position: fixed; left: 50%; top: 50%; transform: translate(-50%, -50%);
+    width: min(34rem, calc(100vw - 1rem)); max-height: 85vh; overflow-y: auto;
+    display: flex; flex-direction: column;
+    background: #ffffff; color: #0f172a; border: 4px solid #f97316; border-radius: 12px;
+    box-shadow: 0 0 0 4px rgba(255, 255, 255, 0.8), 0 25px 50px -12px rgba(0, 0, 0, 0.35);
+}
+.cs-dialog-head {
+    position: sticky; top: 0; z-index: 10; flex-shrink: 0;
+    display: flex; align-items: center; justify-content: space-between; gap: 8px;
+    padding: 4px 4px 4px 12px; min-height: 48px; background: #f1f5f9; border-bottom: 1px solid #cbd5e1;
+}
+.cs-dialog-title { font-size: 12px; font-weight: 700; text-transform: uppercase; letter-spacing: 0.05em; color: #334155; min-width: 0; }
+.cs-dialog-x {
+    position: relative; flex-shrink: 0; width: 40px; height: 40px; border-radius: 8px;
+    background: transparent; border: 0; color: #334155; cursor: pointer;
+}
+.cs-dialog-x:hover { background: #e2e8f0; }
+.cs-dialog-x::before, .cs-dialog-x::after {
+    content: ''; position: absolute; left: 50%; top: 50%; width: 18px; height: 2.5px; border-radius: 2px; background: currentColor;
+}
+.cs-dialog-x::before { transform: translate(-50%, -50%) rotate(45deg); }
+.cs-dialog-x::after { transform: translate(-50%, -50%) rotate(-45deg); }
+.cs-dialog-foot {
+    position: sticky; bottom: 0; z-index: 10; flex-shrink: 0; margin-top: auto;
+    display: flex; align-items: center; justify-content: flex-end; gap: 8px;
+    padding: 8px 12px; background: #f1f5f9; border-top: 1px solid #cbd5e1;
+}
+.cs-dialog-foot .cs-foot-left { margin-right: auto; }
+.cs-btn {
+    height: 40px; padding: 0 16px; border-radius: 8px; border: 1px solid #94a3b8;
+    background: #ffffff; color: #0f172a; font-size: 14px; font-weight: 700; line-height: 1; cursor: pointer;
+}
+.cs-btn:disabled { opacity: 0.5; cursor: default; }
+.cs-btn-primary { background: #0f172a; border-color: #0f172a; color: #ffffff; }
+.cs-btn-danger { border-color: #fca5a5; color: #b91c1c; }
+@media print { .cs-backdrop, .cs-dialog { display: none !important; } }

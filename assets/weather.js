@@ -241,11 +241,11 @@
         const el = document.getElementById('weather-dialog');
         if (!el || !draft) return;
         const editing = !!draft.id;
-        el.innerHTML = `<div class="fixed inset-0 z-[60] bg-slate-900/60" data-wx="close" aria-hidden="true"></div>
-            <div role="dialog" aria-modal="true" aria-label="Weather" class="fixed left-1/2 top-1/2 -translate-x-1/2 -translate-y-1/2 z-[61] w-[min(32rem,calc(100vw-1rem))] max-h-[88vh] overflow-y-auto rounded-xl border-4 border-orange-500 ring-4 ring-white/80 bg-white shadow-2xl">
-                <div class="sticky top-0 z-10 flex items-center justify-between gap-2 px-3 py-2 bg-slate-100 border-b border-slate-300">
-                    <span class="text-xs font-bold uppercase tracking-wider text-slate-700">${editing ? 'Edit weather' : 'Add weather'}</span>
-                    <button type="button" data-wx="close" class="text-xs font-bold px-3 py-1.5 rounded-lg border bg-white text-slate-800 border-slate-300">Cancel</button>
+        el.innerHTML = `<div class="cs-backdrop z-[60]" data-wx="close" aria-hidden="true"></div>
+            <div role="dialog" aria-modal="true" aria-label="Weather" class="cs-dialog z-[61]">
+                <div class="cs-dialog-head">
+                    <span class="cs-dialog-title">${editing ? 'Edit weather' : 'Add weather'}</span>
+                    <button type="button" data-wx="close" class="cs-dialog-x" aria-label="Close" title="Close"></button>
                 </div>
                 <div class="p-3 space-y-3">
                     <div class="rounded-xl border border-slate-300 bg-slate-50 p-2.5 space-y-2">
@@ -272,11 +272,12 @@
                         ${field('Wind from', `<select data-wx-f="windDir" class="${INPUT}"><option value="">—</option>${COMPASS.map(c => `<option ${draft.windDir === c ? 'selected' : ''}>${c}</option>`).join('')}</select>`)}
                         ${field('Gusts (mph, optional)', `<input type="number" inputmode="numeric" step="1" min="0" data-wx-f="gustMph" value="${draft.gustMph ?? ''}" class="${INPUT}">`)}
                     </div>
-                    <div class="flex gap-2 justify-between pt-1">
-                        ${editing ? `<button type="button" data-wx="delete" class="text-sm font-bold px-3 py-2 rounded-lg border border-red-300 text-red-700 bg-white">Delete</button>` : '<span></span>'}
-                        <button type="button" data-wx="save" class="text-sm font-bold px-4 py-2 rounded-lg bg-slate-900 text-white">Save</button>
-                    </div>
                     <p class="text-[11px] text-slate-500">Weather data from Open-Meteo.com. Place names from OpenStreetMap. Your location is only sent to look up the weather and the nearest place.</p>
+                </div>
+                <div class="cs-dialog-foot">
+                    ${editing ? `<button type="button" data-wx="delete" class="cs-btn cs-btn-danger cs-foot-left">Delete</button>` : ''}
+                    <button type="button" data-wx="close" class="cs-btn${editing ? '' : ' cs-foot-left'}">Cancel</button>
+                    <button type="button" data-wx="save" class="cs-btn cs-btn-primary">Save</button>
                 </div>
             </div>`;
         el.onclick = onClick;
